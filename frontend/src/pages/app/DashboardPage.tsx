@@ -20,7 +20,7 @@ import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { presetRange, PRESET_LABELS, type DateRange } from '@/lib/dateRange'
-import { formatCalendarDate, formatDateTime, formatDuration } from '@/lib/format'
+import { describeFailureReason, formatCalendarDate, formatDateTime, formatDuration } from '@/lib/format'
 import type { MeasurementSummary, MetricType, SessionList, ValueStatus } from '@/types/api'
 
 const PAGE_SIZE = 10
@@ -78,7 +78,7 @@ export function DashboardPage() {
   const emptyReason = !latest
     ? 'No measurement in this period.'
     : latestFailed
-      ? `Latest session failed: ${latest.failure_reason ?? 'insufficient signal quality'}.`
+      ? `Latest session failed: ${describeFailureReason(latest.failure_reason) ?? 'insufficient signal quality'}.`
       : 'Not available for the latest session.'
   const environments = user.environments.filter((e) => e !== 'PERSONAL')
 
@@ -248,8 +248,9 @@ export function DashboardPage() {
           />
           <CardBody className="space-y-4">
             <p className="text-sm leading-relaxed text-muted">
-              Camera setup, face tracking and experimental pulse-waveform extraction are available as a preview. Heart
-              rate and signal-quality scoring are being implemented and validated next.
+              Camera setup, face tracking, pulse-waveform extraction and heart-rate estimation with a signal-quality
+              assessment are available as a preview. Heart-rate values are camera-based estimates, not yet validated
+              against a reference device.
             </p>
             <ul className="space-y-2.5 text-sm">
               <li className="flex gap-2.5">

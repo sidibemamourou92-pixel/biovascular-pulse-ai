@@ -18,15 +18,24 @@ import { ENGINE_NAME, ENGINE_VERSION } from '../signal/pipeline'
 import { AlgorithmPicker } from './AlgorithmPicker'
 import { Waveform } from './Waveform'
 
+const hrText = (v: number | null) => (v === null ? '—' : `${v.toFixed(2)} bpm`)
+
 function stamp() {
   return new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
 }
 
-export function RecordedSignalCard({ recording }: { recording: RecordingSignal }) {
-  const [algorithm, setAlgorithm] = useState<AlgorithmId>('POS')
+export function RecordedSignalCard({
+  recording,
+  algorithm,
+  onAlgorithmChange,
+}: {
+  recording: RecordingSignal
+  algorithm: AlgorithmId
+  onAlgorithmChange: (id: AlgorithmId) => void
+}) {
   const [consent, setConsent] = useState(false)
   const check = useMutation({
-    mutationFn: () => runReferenceCheck(recording.samples, recording.result!),
+    mutationFn: () => runReferenceCheck(recording.samples, recording.result!, recording.heartRate ?? {}),
   })
   const result = recording.result
   const selected = result?.results[algorithm]
@@ -46,7 +55,7 @@ export function RecordedSignalCard({ recording }: { recording: RecordingSignal }
           </span>
         }
         description="Pulse signals extracted from this session by every algorithm, on this device."
-        actions={result ? <AlgorithmPicker value={algorithm} onChange={setAlgorithm} /> : undefined}
+        actions={result ? <AlgorithmPicker value={algorithm} onChange={onAlgorithmChange} /> : undefined}
       />
       <CardBody className="space-y-5">
         {recording.status === 'processing' ? (
@@ -79,7 +88,7 @@ export function RecordedSignalCard({ recording }: { recording: RecordingSignal }
             <p className="text-xs leading-relaxed text-muted">
               {ALGORITHMS[algorithm].info.name} · {ALGORITHMS[algorithm].info.reference}. Engine {ENGINE_NAME}{' '}
               {ENGINE_VERSION}, resampled at {result.fs} Hz, band {result.band[0]}–{result.band[1]} Hz. Signals are in
-              arbitrary units; no physiological value is derived.
+              arbitrary units (z-scores).
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -106,8 +115,8 @@ export function RecordedSignalCard({ recording }: { recording: RecordingSignal }
                 Reference check (optional)
               </p>
               <p className="text-sm text-muted">
-                Process the same colour samples with the server&apos;s Python reference engine and compare the results.
-                Useful for verifying reproducibility.
+                Process the same colour samples with the server&apos;s Python reference engine and compare the signals
+                and heart-rate estimates. Useful for verifying reproducibility.
               </p>
               {!check.data && (
                 <>
@@ -131,6 +140,7 @@ export function RecordedSignalCard({ recording }: { recording: RecordingSignal }
                         <th scope="col" className="px-3 py-2 font-medium">Algorithm</th>
                         <th scope="col" className="px-3 py-2 text-right font-medium">Correlation</th>
                         <th scope="col" className="px-3 py-2 text-right font-medium">Max. difference</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Heart rate (browser / server)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line tabular-nums">
@@ -147,12 +157,17 @@ export function RecordedSignalCard({ recording }: { recording: RecordingSignal }
                               <td className="px-3 py-2 text-right">{c.maxAbsDifference!.toExponential(1)}</td>
                             </>
                           )}
+                          <td className="px-3 py-2 text-right">
+                            {hrText(c.browserHeartRate)} / {hrText(c.serverHeartRate)}
+                            {!c.sameOutcome && <span className="ml-1 text-warning">· outcomes differ</span>}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                   <p className="border-t border-line px-3 py-2 text-xs text-muted">
-                    Server engine: {check.data.engine}. Differences are in z-score units.
+                    Server engine: {check.data.engine}. Signal differences are in z-score units; “—” means that engine
+                    reported no heart rate.
                   </p>
                 </div>
               )}

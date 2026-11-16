@@ -24,7 +24,7 @@ from scipy import signal as sps
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
-from app.signal import ENGINE_VERSION, PipelineConfig, extract_pulse_signals  # noqa: E402
+from app.signal import ENGINE_VERSION, PipelineConfig, SignalValidationError, extract_pulse_signals  # noqa: E402
 from app.signal.algorithms import ALGORITHMS  # noqa: E402
 from app.signal.filters import butter_bandpass_sos  # noqa: E402
 from app.signal.heart_rate import HeartRateEstimate, analyze_heart_rate, estimate_heart_rate  # noqa: E402
@@ -238,7 +238,12 @@ def build_fixtures() -> dict:
     }
     fixtures["algorithms"] = {}
     for name, algorithm in ALGORITHMS.items():
-        out = algorithm.extract(rgb_u, FS, BAND)
+        try:
+            out = algorithm.extract(rgb_u, FS, BAND)
+        except SignalValidationError as exc:
+            # e.g. ICA refusing a non-converged pulse component; the browser must refuse too.
+            fixtures["algorithms"][name] = {"error": exc.code}
+            continue
         fixtures["algorithms"][name] = {"signal": arr(out.signal), "valid": [out.valid_start, out.valid_stop]}
 
     result = extract_pulse_signals(
@@ -266,6 +271,7 @@ def build_fixtures() -> dict:
     }
 
     fixtures["heart_rate"] = heart_rate_fixtures(np.random.default_rng(7))
+
     return fixtures
 
 

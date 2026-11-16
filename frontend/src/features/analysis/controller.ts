@@ -9,7 +9,8 @@
  * colour traces, and exposes an immutable snapshot for React
  * (useSyncExternalStore) plus a per-frame stream for the overlay canvas.
  * Pulse-signal extraction runs on the traces: continuously for the live
- * waveform, and for every algorithm at the end of a recording. All processing
+ * waveform and live heart-rate window, and for every algorithm (signal and
+ * heart-rate estimate) at the end of a recording. All processing
  * stays on the device.
  */
 import { AcquisitionRecorder, RECORDING_RULES, type AcquisitionSummary, type StopReason } from './acquisition'
@@ -32,6 +33,12 @@ import {
   type TrackerOutput,
 } from './quality'
 import { type AlgorithmId } from './signal/algorithms'
+import {
+  analyzeHeartRate,
+  latestWindowEstimate,
+  type HeartRateEstimate,
+  type LiveHeartRate,
+} from './signal/heartRate'
 import { extractPulseSignals, type PipelineResult } from './signal/pipeline'
 import { SignalValidationError } from './signal/validation'
 import { sampleFromAnalysis, toPipelineInput, TraceBuffer, type TraceSample } from './traces'
@@ -69,13 +76,19 @@ export interface LiveSignal {
   values: number[]
   motion: boolean[]
   flat: boolean
+  /** Most recent heart-rate window (needs a full window of continuous signal). */
+  heartRate: LiveHeartRate | null
 }
 
 export interface RecordingSignal {
   status: 'processing' | 'ready' | 'error'
   result: PipelineResult | null
+  heartRate: Partial<Record<AlgorithmId, HeartRateEstimate>> | null
   error: string | null
   samples: TraceSample[]
+  /** Wall-clock start and end of the recording (ISO 8601). */
+  startedAt: string
+  endedAt: string
 }
 
 export interface CaptureSnapshot {
@@ -117,6 +130,11 @@ const MAX_CONSECUTIVE_FRAME_ERRORS = 5
 /** Frames queued to the worker at once: keeps it busy without adding latency. */
 const MAX_IN_FLIGHT = 2
 export const LIVE_WINDOW_MS = 10_000
+/**
+ * Samples analysed for the live view: more than the displayed window so that
+ * the band-pass filter's edge effects stay outside the heart-rate window.
+ */
+const LIVE_ANALYSIS_MS = 15_000
 /** Minimum continuous signal before the live waveform is computed (ICA needs 5 s). */
 export const LIVE_MIN_S = 5
 const LIVE_SIGNAL_INTERVAL_MS = 500
@@ -182,6 +200,7 @@ export class CaptureController {
   private readonly trackingMeter = new RateMeter(2000)
   private readonly liveTraces = new TraceBuffer(LIVE_BUFFER_MS)
   private recordingTraces: TraceSample[] | null = null
+  private recordingStartedAt = 0
   private signalTimer: ReturnType<typeof setInterval> | null = null
   private lastSkinRatio: number | null = null
   private generation = 0
@@ -307,6 +326,7 @@ export class CaptureController {
     if (phase !== 'preview' || !live?.readiness.ready) return false
     this.recorder = new AcquisitionRecorder(targetMs, this.deps.now())
     this.recordingTraces = []
+    this.recordingStartedAt = Date.now()
     this.recordingTimer = setInterval(this.checkRecording, 250)
     this.set({ phase: 'recording', recording: { elapsedMs: 0, validRatio: 0 }, summary: null, recordingSignal: null })
     return true
@@ -325,23 +345,35 @@ export class CaptureController {
       phase: cameraRunning ? 'finished' : this.snapshot.phase,
       recording: null,
       summary,
-      recordingSignal: { status: 'processing', result: null, error: null, samples },
+      recordingSignal: {
+        status: 'processing',
+        result: null,
+        heartRate: null,
+        error: null,
+        samples,
+        startedAt: new Date(this.recordingStartedAt).toISOString(),
+        endedAt: new Date().toISOString(),
+      },
     })
     // Extract every algorithm after the summary has rendered.
     setTimeout(() => this.processRecording(samples), 0)
   }
 
   private processRecording(samples: TraceSample[]): void {
+    const current = this.snapshot.recordingSignal
+    if (current?.samples !== samples) return
     let next: RecordingSignal
     try {
       if (samples.length < 2) throw new SignalValidationError('too_short', 'No signal was recorded.')
-      next = { status: 'ready', result: extractPulseSignals(toPipelineInput(samples)), error: null, samples }
+      const result = extractPulseSignals(toPipelineInput(samples))
+      next = { ...current, status: 'ready', result, heartRate: analyzeHeartRate(result), error: null }
     } catch (error) {
       next = {
+        ...current,
         status: 'error',
         result: null,
+        heartRate: null,
         error: error instanceof SignalValidationError ? error.message : 'Signal processing failed.',
-        samples,
       }
     }
     if (this.snapshot.recordingSignal?.samples === samples) this.set({ recordingSignal: next })
@@ -477,17 +509,17 @@ export class CaptureController {
     }
   }
 
-  /** Extract the live waveform from the last LIVE_WINDOW_MS of samples. */
+  /** Live waveform (last LIVE_WINDOW_MS) and heart-rate window from the recent samples. */
   private computeLiveSignal = (): void => {
     const last = this.liveTraces.last
     if (!last) return
     const algorithm = this.snapshot.algorithm
-    const window = this.liveTraces.since(last.t - LIVE_WINDOW_MS)
+    const window = this.liveTraces.since(last.t - LIVE_ANALYSIS_MS)
     // Continuous valid signal ending at the newest sample.
     let first = window.length - 1
     while (first > 0 && window[first - 1].valid && window[first].t - window[first - 1].t <= 250) first--
     const collectedS = window[window.length - 1].valid ? (last.t - window[first].t) / 1000 : 0
-    const base = { algorithm, collectedS, t: [], values: [], motion: [], flat: false }
+    const base = { algorithm, collectedS, t: [], values: [], motion: [], flat: false, heartRate: null }
     if (collectedS < LIVE_MIN_S) {
       this.set({
         signal: {
@@ -509,15 +541,26 @@ export class CaptureController {
         return
       }
       const offset = Math.round(((r.tMs[0] - result.tMs[0]) * result.fs) / 1000)
+      const t: number[] = []
+      const values: number[] = []
+      const motion: boolean[] = []
+      for (let i = 0; i < r.signal.length; i++) {
+        const rel = (r.tMs[i] - last.t) / 1000
+        if (rel < -LIVE_WINDOW_MS / 1000) continue
+        t.push(rel)
+        values.push(r.signal[i])
+        motion.push(result.motionMask[offset + i] === 1)
+      }
       this.set({
         signal: {
           ...base,
           status: 'ready',
           message: '',
-          t: Array.from(r.tMs, (t) => (t - last.t) / 1000),
-          values: Array.from(r.signal),
-          motion: Array.from(r.signal, (_, i) => result.motionMask[offset + i] === 1),
+          t,
+          values,
+          motion,
           flat: r.flat,
+          heartRate: latestWindowEstimate(result, algorithm),
         },
       })
     } catch (error) {

@@ -279,3 +279,38 @@ def test_motion_mask_is_aligned_with_cropped_algorithms():
 def test_mismatched_inputs_raise():
     with pytest.raises(ValueError):
         estimate_heart_rate(np.zeros(10), np.zeros(9), FS, BAND, np.zeros(10, bool), algorithm="POS")
+
+
+# --- ICA reproducibility (found by end-to-end testing) -------------------------
+
+
+def _ica_case(seed: int):
+    return generate(
+        SyntheticConfig(
+            duration_s=30,
+            heart_rate_bpm=50 + seed,
+            pulse_amplitude=[0.002, 0.004, 0.008][seed % 3],
+            noise_std=0.1 + 0.1 * (seed % 4),
+            seed=500 + seed,
+        )
+    )
+
+
+def test_ica_reports_non_convergence_instead_of_a_chaotic_waveform():
+    # Without the convergence requirement this case changed by up to 3.7 z-units
+    # when the input changed by 1e-14 relative.
+    s = _ica_case(9)
+    result = extract_pulse_signals(s.t_ms, s.rgb, background=s.background)
+    assert "ICA" not in result.results
+    assert result.errors["ICA"].code == "not_converged"
+    assert {"GREEN", "CHROM", "POS"} <= set(result.results)  # the others are unaffected
+    assert "ICA" not in analyze_heart_rate(result)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 3, 12])
+def test_converged_ica_is_reproducible_under_rounding_noise(seed):
+    s = _ica_case(seed)
+    a = extract_pulse_signals(s.t_ms, s.rgb, background=s.background, algorithms=["ICA"])
+    b = extract_pulse_signals(s.t_ms, s.rgb * (1 + 1e-14), background=s.background, algorithms=["ICA"])
+    assert "ICA" in a.results and "ICA" in b.results
+    np.testing.assert_allclose(a.results["ICA"].signal, b.results["ICA"].signal, atol=1e-8)

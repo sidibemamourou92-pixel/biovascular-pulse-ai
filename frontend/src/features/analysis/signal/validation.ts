@@ -20,6 +20,7 @@ export type SignalErrorCode =
   | 'no_valid_segment'
   | 'algorithm'
   | 'invalid_window'
+  | 'not_converged'
 
 export class SignalValidationError extends Error {
   readonly code: SignalErrorCode

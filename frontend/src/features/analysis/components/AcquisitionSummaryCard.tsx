@@ -93,8 +93,8 @@ export function AcquisitionSummaryCard({
         <p className="flex gap-2 rounded-xl border border-cyan/25 bg-cyan/5 px-3 py-2.5 text-sm text-muted">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan" aria-hidden="true" />
           <span>
-            No physiological values (such as heart rate) were computed. Video was not recorded, and nothing from this
-            session was stored or uploaded.
+            This summary describes the recording conditions. Video was not recorded, and nothing from this session is
+            stored or uploaded unless you choose to save the result.
           </span>
         </p>
         {onRunAgain && (

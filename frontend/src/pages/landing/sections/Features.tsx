@@ -15,13 +15,13 @@ const FEATURES: { icon: typeof Activity; title: string; text: string; status: Av
   {
     icon: HeartPulse,
     title: 'Contactless heart rate',
-    text: 'Pulse rate from facial video using frequency-domain analysis and peak detection, reported with a confidence score.',
-    status: 'in-development',
+    text: 'Pulse rate from facial video using frequency-domain analysis with a peak-detection cross-check, reported with a confidence score — or an explicit failure when the signal is not good enough.',
+    status: 'preview',
   },
   {
     icon: Gauge,
     title: 'Signal quality assessment',
-    text: 'Live checks of face position, lighting, movement and frame rate guide every session today. Signal-to-noise and stability scoring follow with pulse extraction.',
+    text: 'Live checks of face position, lighting, movement and frame rate guide every session; each result reports signal-to-noise ratio, accepted windows and stability.',
     status: 'preview',
   },
   {

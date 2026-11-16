@@ -3,6 +3,7 @@
  * and saved by the person; nothing is uploaded.
  */
 import { ALGORITHM_IDS } from './signal/algorithms'
+import type { HeartRateEstimate } from './signal/heartRate'
 import { ENGINE_NAME, ENGINE_VERSION, type PipelineResult } from './signal/pipeline'
 import type { TraceSample } from './traces'
 
@@ -83,4 +84,29 @@ export function downloadText(filename: string, text: string): void {
   anchor.click()
   anchor.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Heart-rate analysis windows for one algorithm (the table view of the window chart). */
+export function heartRateWindowsCsv(estimate: HeartRateEstimate, t0Ms: number, generatedAt = new Date()): string {
+  const lines = [
+    '# Heart-rate analysis windows from BioVascular Pulse AI (camera-based estimate). Not a medical measurement.',
+    `# engine: ${ENGINE_NAME} ${ENGINE_VERSION} (browser); algorithm: ${estimate.algorithm}`,
+    estimate.status === 'ok'
+      ? `# session estimate: ${estimate.heartRateBpm!.toFixed(1)} bpm (ESTIMATED), confidence ${estimate.confidence.toFixed(2)}`
+      : `# session estimate: unavailable (${estimate.failureReason})`,
+    '# heart_rate_bpm is reported for every analysed window; only status=valid windows contribute to the estimate',
+    `# generated: ${generatedAt.toISOString()}`,
+    'start_s,end_s,status,heart_rate_bpm,snr_db,motion_fraction',
+    ...estimate.windows.map((w) =>
+      [
+        num((w.startMs - t0Ms) / 1000, 3),
+        num((w.endMs - t0Ms) / 1000, 3),
+        w.status,
+        w.heartRateBpm === null ? '' : num(w.heartRateBpm, 2),
+        w.snrDb === null ? '' : num(w.snrDb, 2),
+        num(w.motionFraction, 3),
+      ].join(','),
+    ),
+  ]
+  return lines.join('\n') + '\n'
 }

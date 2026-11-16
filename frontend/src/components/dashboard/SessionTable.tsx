@@ -1,5 +1,5 @@
 import { QualityBadge, SessionStatusBadge, ValueStatusBadge } from '@/components/ui/StatusBadges'
-import { formatDateTime, formatDuration, formatNumber } from '@/lib/format'
+import { describeFailureReason, formatDateTime, formatDuration, formatNumber } from '@/lib/format'
 import type { SessionSummary } from '@/types/api'
 
 export function SessionTable({ sessions }: { sessions: SessionSummary[] }) {
@@ -26,7 +26,7 @@ export function SessionTable({ sessions }: { sessions: SessionSummary[] }) {
                 <td className="px-3 py-3 whitespace-nowrap">{formatDateTime(s.started_at)}</td>
                 <td className="px-3 py-3">
                   <SessionStatusBadge status={s.status} />
-                  {s.failure_reason && <p className="mt-1 text-xs text-muted">{s.failure_reason}</p>}
+                  {s.failure_reason && <p className="mt-1 text-xs text-muted">{describeFailureReason(s.failure_reason)}</p>}
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex flex-wrap items-center gap-2">

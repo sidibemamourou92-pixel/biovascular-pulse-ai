@@ -2,11 +2,12 @@
  * Server reference check: the person may send the *derived* colour samples of
  * a finished session (never video) to the backend's Python reference engine,
  * which processes them in memory without storing them. The returned signals
- * are compared with the ones computed in the browser.
+ * and heart-rate estimates are compared with the ones computed in the browser.
  */
 import { api } from '@/lib/api'
 
 import { ALGORITHM_IDS, type AlgorithmId } from './signal/algorithms'
+import type { HeartRateEstimate } from './signal/heartRate'
 import type { PipelineResult } from './signal/pipeline'
 import type { TraceSample } from './traces'
 
@@ -17,6 +18,13 @@ interface ServerAlgorithmResult {
   illumination_compensated: boolean
 }
 
+interface ServerHeartRate {
+  status: 'ok' | 'failed'
+  failure_reason: string | null
+  heart_rate_bpm: number | null
+  confidence: number
+}
+
 export interface RppgResponse {
   engine: { name: string; version: string }
   fs: number
@@ -24,6 +32,7 @@ export interface RppgResponse {
   segment: { start_ms: number; end_ms: number }
   results: Partial<Record<AlgorithmId, ServerAlgorithmResult>>
   errors: Partial<Record<AlgorithmId, { code: string; message: string }>>
+  heart_rate: Partial<Record<AlgorithmId, ServerHeartRate>>
 }
 
 export interface Comparison {
@@ -31,6 +40,11 @@ export interface Comparison {
   correlation: number | null
   maxAbsDifference: number | null
   note: string | null
+  /** Heart rate in each engine; null when that engine reported a failure. */
+  browserHeartRate: number | null
+  serverHeartRate: number | null
+  /** Both engines reached the same outcome (both accepted, or both failed for the same reason). */
+  sameOutcome: boolean
 }
 
 export interface ReferenceCheck {
@@ -76,10 +90,23 @@ function pearson(a: ArrayLike<number>, b: ArrayLike<number>, n: number): number 
   return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 1
 }
 
-export function compareResults(browser: PipelineResult, server: RppgResponse, t0: number): ReferenceCheck {
+export function compareResults(
+  browser: PipelineResult,
+  server: RppgResponse,
+  t0: number,
+  browserHeartRate: Partial<Record<AlgorithmId, HeartRateEstimate>> = {},
+): ReferenceCheck {
   const comparisons = ALGORITHM_IDS.map((algorithm): Comparison => {
     const ours = browser.results[algorithm]
     const theirs = server.results[algorithm]
+    const ourHr = browserHeartRate[algorithm]
+    const theirHr = server.heart_rate?.[algorithm]
+    const hr = {
+      browserHeartRate: ourHr?.heartRateBpm ?? null,
+      serverHeartRate: theirHr?.heart_rate_bpm ?? null,
+      sameOutcome: (ourHr?.status ?? null) === (theirHr?.status ?? null) &&
+        (ourHr?.failureReason ?? null) === (theirHr?.failure_reason ?? null),
+    }
     if (!ours || !theirs) {
       const reason = server.errors[algorithm]?.message ?? browser.errors[algorithm]?.message ?? 'Not computed.'
       const bothFailed = !ours && !theirs
@@ -88,6 +115,7 @@ export function compareResults(browser: PipelineResult, server: RppgResponse, t0
         correlation: null,
         maxAbsDifference: null,
         note: bothFailed ? `Unavailable in both engines: ${reason}` : `Only one engine produced a result: ${reason}`,
+        ...hr,
       }
     }
     // Both engines resample from the same first sample at the same rate.
@@ -97,12 +125,16 @@ export function compareResults(browser: PipelineResult, server: RppgResponse, t0
     const n = Math.min(a.length, b.length)
     let maxDiff = 0
     for (let i = 0; i < n; i++) maxDiff = Math.max(maxDiff, Math.abs(a[i] - b[i]))
-    return { algorithm, correlation: pearson(a, b, n), maxAbsDifference: maxDiff, note: null }
+    return { algorithm, correlation: pearson(a, b, n), maxAbsDifference: maxDiff, note: null, ...hr }
   })
   return { engine: `${server.engine.name} ${server.engine.version}`, comparisons }
 }
 
-export async function runReferenceCheck(samples: readonly TraceSample[], browser: PipelineResult): Promise<ReferenceCheck> {
+export async function runReferenceCheck(
+  samples: readonly TraceSample[],
+  browser: PipelineResult,
+  browserHeartRate: Partial<Record<AlgorithmId, HeartRateEstimate>> = {},
+): Promise<ReferenceCheck> {
   const response = await api.post<RppgResponse>('/analysis/rppg', buildRppgRequest(samples, browser))
-  return compareResults(browser, response, samples[0].t)
+  return compareResults(browser, response, samples[0].t, browserHeartRate)
 }

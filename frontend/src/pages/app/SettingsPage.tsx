@@ -16,6 +16,12 @@ import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { describeUserAgent, formatDate, formatDateTime, formatPrice } from '@/lib/format'
 import { isPasswordAcceptable } from '@/lib/password'
+import {
+  CONSENTS_QUERY_KEY,
+  fetchConsents,
+  withdrawStorageConsent,
+  type ConsentType,
+} from '@/features/analysis/measurementApi'
 import type { MessageResponse, SessionInfo, Subscription, User } from '@/types/api'
 
 const TABS = [
@@ -247,6 +253,85 @@ function SessionsCard() {
 
 // ------------------------------------------------------------------ privacy
 
+const CONSENT_LABEL: Partial<Record<ConsentType, string>> = {
+  TERMS_AND_PRIVACY: 'Terms of service and privacy policy',
+  CLOUD_MEASUREMENT_STORAGE: 'Storing derived measurements in my account',
+}
+
+function ConsentsCard() {
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const consents = useQuery({ queryKey: CONSENTS_QUERY_KEY, queryFn: fetchConsents })
+  const withdraw = useMutation({
+    mutationFn: withdrawStorageConsent,
+    onSuccess: (data) => {
+      setOpen(false)
+      queryClient.setQueryData(CONSENTS_QUERY_KEY, data.consents)
+      void queryClient.invalidateQueries({ queryKey: ['measurements'] })
+    },
+  })
+  const storageActive = consents.data?.some((c) => c.consent_type === 'CLOUD_MEASUREMENT_STORAGE' && c.active)
+  return (
+    <Card>
+      <CardHeader
+        title="Consents"
+        description="What you agreed to, when, and under which policy version. Consent to store measurements can be withdrawn at any time."
+      />
+      <CardBody className="space-y-3">
+        {consents.isPending ? (
+          <PageLoader />
+        ) : consents.isError ? (
+          <Alert tone="danger">{errorMessage(consents.error)}</Alert>
+        ) : (
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {consents.data.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <span>
+                  <span className="font-medium">{CONSENT_LABEL[c.consent_type] ?? c.consent_type}</span>
+                  <span className="block text-xs text-muted">
+                    Given {formatDateTime(c.granted_at)} · policy {c.policy_version}
+                    {c.withdrawn_at && ` · withdrawn ${formatDateTime(c.withdrawn_at)}`}
+                  </span>
+                </span>
+                <Badge tone={c.active ? 'green' : 'neutral'}>{c.active ? 'Active' : 'Withdrawn'}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+        {withdraw.isSuccess && (
+          <Alert tone="success">
+            Consent withdrawn.{' '}
+            {withdraw.data.deleted_sessions === 0
+              ? 'No stored measurements had to be deleted.'
+              : `Deleted ${withdraw.data.deleted_sessions} stored measurement session${withdraw.data.deleted_sessions === 1 ? '' : 's'}.`}
+          </Alert>
+        )}
+        {storageActive && (
+          <Button variant="secondary" onClick={() => setOpen(true)}>
+            Withdraw consent to store measurements
+          </Button>
+        )}
+        <Dialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Withdraw consent to store measurements?"
+          description="Your stored measurement history will be permanently deleted, because this consent is its only basis. You can still use live analysis; results will not be saved unless you consent again."
+        >
+          {withdraw.isError && <Alert tone="danger" className="mb-4">{errorMessage(withdraw.error)}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>
+              Withdraw and delete history
+            </Button>
+          </div>
+        </Dialog>
+      </CardBody>
+    </Card>
+  )
+}
+
 function DeleteHistoryCard() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -383,6 +468,7 @@ function PrivacyTab() {
           </ul>
         </CardBody>
       </Card>
+      <ConsentsCard />
       <DeleteHistoryCard />
       <DeleteAccountCard />
     </div>

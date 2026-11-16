@@ -11,10 +11,12 @@ import { cn } from '@/lib/cn'
 import { queryCameraPermission } from '@/features/analysis/camera'
 import { AcquisitionSummaryCard } from '@/features/analysis/components/AcquisitionSummaryCard'
 import { CameraStage } from '@/features/analysis/components/CameraStage'
+import { HeartRateResultCard } from '@/features/analysis/components/HeartRateResultCard'
 import { PulseSignalCard } from '@/features/analysis/components/PulseSignalCard'
 import { RecordedSignalCard } from '@/features/analysis/components/RecordedSignalCard'
 import { QualityPanel } from '@/features/analysis/components/QualityPanel'
 import { DURATION_OPTIONS_MS } from '@/features/analysis/controller'
+import type { AlgorithmId } from '@/features/analysis/signal/algorithms'
 import { useCaptureController } from '@/features/analysis/useCapture'
 
 const PREPARATION = [
@@ -34,6 +36,7 @@ export function AnalysisPage() {
   const [showLandmarks, setShowLandmarks] = useState(true)
   const [showRois, setShowRois] = useState(true)
   const [permissionBlocked, setPermissionBlocked] = useState(false)
+  const [recordedAlgorithm, setRecordedAlgorithm] = useState<AlgorithmId>('POS')
 
   useEffect(() => {
     let cancelled = false
@@ -62,15 +65,17 @@ export function AnalysisPage() {
           <Badge tone="cyan">Preview</Badge>
         </div>
         <p className="text-muted">
-          Check your setup in real time and see the pulse signal extracted from your skin colour.
+          Check your setup in real time, see the pulse signal extracted from your skin colour and get a heart-rate
+          estimate with an explicit quality assessment.
         </p>
       </header>
 
       <Alert tone="info" title="What this preview does">
-        It tracks your face and skin regions, checks whether conditions would support a measurement and extracts the
-        pulse waveform with four research algorithms (experimental). Heart rate and signal-quality scoring arrive in
-        the next release, so no physiological values are produced yet. Video is processed in this browser and is never
-        recorded or uploaded.
+        It tracks your face and skin regions, checks the conditions, extracts the pulse waveform with four research
+        algorithms and estimates heart rate. A heart rate is shown only when the signal passes the quality checks —
+        otherwise you get the reason and no value. Values are camera-based estimates, not yet validated against a
+        reference device. Video is processed in this browser and is never recorded or uploaded; results are saved only
+        if you choose to and consent.
       </Alert>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -223,7 +228,19 @@ export function AnalysisPage() {
         />
       )}
       {snapshot.recordingSignal && phase !== 'recording' && (
-        <RecordedSignalCard recording={snapshot.recordingSignal} />
+        <>
+          <HeartRateResultCard
+            recording={snapshot.recordingSignal}
+            summary={summary}
+            algorithm={recordedAlgorithm}
+            onAlgorithmChange={setRecordedAlgorithm}
+          />
+          <RecordedSignalCard
+            recording={snapshot.recordingSignal}
+            algorithm={recordedAlgorithm}
+            onAlgorithmChange={setRecordedAlgorithm}
+          />
+        </>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">

@@ -85,7 +85,26 @@ describe('server reference comparison', () => {
         ]),
       ),
       errors: { ICA: { code: 'degenerate', message: 'Colour traces are linearly dependent.' } },
+      heart_rate: {
+        POS: { status: 'ok', failure_reason: null, heart_rate_bpm: 70.5, confidence: 0.9 },
+        CHROM: { status: 'failed', failure_reason: 'low_signal_quality', heart_rate_bpm: null, confidence: 0 },
+      },
     }
+    const browserHr = {
+      POS: { status: 'ok', failureReason: null, heartRateBpm: 70.5 },
+      CHROM: { status: 'ok', failureReason: null, heartRateBpm: 71 },
+    } as unknown as Parameters<typeof compareResults>[3]
+    const withHr = compareResults(browser, server, t0, browserHr)
+    expect(withHr.comparisons.find((c) => c.algorithm === 'POS')).toMatchObject({
+      browserHeartRate: 70.5,
+      serverHeartRate: 70.5,
+      sameOutcome: true,
+    })
+    expect(withHr.comparisons.find((c) => c.algorithm === 'CHROM')).toMatchObject({
+      browserHeartRate: 71,
+      serverHeartRate: null,
+      sameOutcome: false,
+    })
     const check = compareResults(browser, server, t0)
     const pos = check.comparisons.find((c) => c.algorithm === 'POS')!
     expect(pos.correlation).toBeCloseTo(1, 12)

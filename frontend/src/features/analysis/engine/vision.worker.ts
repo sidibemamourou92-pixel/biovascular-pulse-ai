@@ -8,12 +8,14 @@
  * with the most recent landmarks, keeping the pulse signal at the full frame
  * rate. Frames arrive as transferred ImageBitmaps and are released immediately.
  * Nothing is stored and no network request is made apart from loading the
- * self-hosted runtime and model once.
+ * self-hosted runtime and model once; `restrictFetchToSameOrigin` blocks the
+ * runtime's built-in usage logging to a third-party endpoint.
  */
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 
 import { faceGeometry, roiPolygons } from '../geometry'
 import { backgroundRgb, combineStats, meanLuma, polygonPixelStats } from '../pixelStats'
+import { restrictFetchToSameOrigin } from './networkGuard'
 import {
   ROI_NAMES,
   type EngineInfo,
@@ -32,6 +34,8 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<ToWorkerMessage>) => void) | null
   close(): void
 }
+
+restrictFetchToSameOrigin(self as unknown as Parameters<typeof restrictFetchToSameOrigin>[0])
 
 const RUNTIME = '@mediapipe/tasks-vision 1.1.1'
 const MODEL = 'face_landmarker (float16, v1)'

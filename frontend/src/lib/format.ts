@@ -71,3 +71,17 @@ export function describeUserAgent(ua: string | null): string {
             : null
   return os ? `${browser} on ${os}` : browser
 }
+
+const FAILURE_REASON_TEXT: Record<string, string> = {
+  insufficient_duration: 'Recording too short for a heart-rate estimate',
+  no_signal: 'No pulse signal found in the skin colour',
+  excessive_motion: 'Too much movement during the recording',
+  low_signal_quality: 'Pulse signal too weak or too noisy',
+  unstable_estimate: 'Estimates varied too much to be reliable',
+}
+
+/** Human-readable failure reason for a stored session (codes from the heart-rate module). */
+export function describeFailureReason(reason: string | null | undefined): string | null {
+  if (!reason) return null
+  return FAILURE_REASON_TEXT[reason] ?? reason
+}

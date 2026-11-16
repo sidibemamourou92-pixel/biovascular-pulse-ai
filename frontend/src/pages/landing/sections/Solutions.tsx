@@ -33,7 +33,7 @@ const SOLUTIONS: Solution[] = [
       'Delete your measurement history at any time',
     ],
     cta: { to: '/register', label: 'Create a personal account' },
-    status: 'Camera check and pulse-signal preview available · heart rate in development',
+    status: 'Camera check, pulse signal and heart-rate estimate available as a preview',
   },
   {
     id: 'professional',

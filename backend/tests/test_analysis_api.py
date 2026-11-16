@@ -122,3 +122,24 @@ def test_rejects_recordings_longer_than_two_minutes(client, auth):
     response = client.post(URL, headers=auth, json=body)
     assert response.status_code == 422
     assert "120 s" in response.json()["error"]["details"][0]["message"]
+
+
+def test_returns_heart_rate_per_algorithm(client, auth, traces):
+    body = client.post(URL, headers=auth, json=payload(traces)).json()
+    assert set(body["heart_rate"]) == {"GREEN", "CHROM", "POS", "ICA"}
+    pos = body["heart_rate"]["POS"]
+    assert pos["status"] == "ok" and pos["failure_reason"] is None
+    assert pos["heart_rate_bpm"] == pytest.approx(66, abs=1.5)
+    assert 0.5 <= pos["confidence"] <= 1
+    assert pos["windows"] and all(w["end_ms"] > w["start_ms"] for w in pos["windows"])
+    assert "not a medical device" in body["disclaimer"]
+
+
+def test_noise_only_returns_explicit_failure(client, auth):
+    noise = generate(SyntheticConfig(duration_s=20, pulse_amplitude=0.0, noise_std=0.2, seed=31))
+    body = client.post(URL, headers=auth, json=payload(noise)).json()
+    for estimate in body["heart_rate"].values():
+        assert estimate["status"] == "failed"
+        assert estimate["heart_rate_bpm"] is None
+        assert estimate["failure_reason"] == "low_signal_quality"
+        assert estimate["failure_message"]

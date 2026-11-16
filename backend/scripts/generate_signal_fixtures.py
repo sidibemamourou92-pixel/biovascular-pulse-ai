@@ -27,7 +27,9 @@ sys.path.insert(0, str(BACKEND))
 from app.signal import ENGINE_VERSION, PipelineConfig, extract_pulse_signals  # noqa: E402
 from app.signal.algorithms import ALGORITHMS  # noqa: E402
 from app.signal.filters import butter_bandpass_sos  # noqa: E402
+from app.signal.heart_rate import HeartRateEstimate, analyze_heart_rate, estimate_heart_rate  # noqa: E402
 from app.signal.motion import detect_motion_artifacts  # noqa: E402
+from app.signal.peaks import beat_intervals, detect_peaks, refine_peak_times  # noqa: E402
 from app.signal.preprocessing import (  # noqa: E402
     compensate_illumination,
     detrend_smoothness_priors,
@@ -35,6 +37,7 @@ from app.signal.preprocessing import (  # noqa: E402
     resample_uniform,
     smoothness_priors_lambda,
 )
+from app.signal.spectrum import band_spectrum, snr_db, spectral_peak  # noqa: E402
 from app.signal.synthetic import SyntheticConfig, generate  # noqa: E402
 
 OUT = BACKEND.parent / "frontend" / "src" / "features" / "analysis" / "signal" / "__fixtures__" / "reference.json"
@@ -44,6 +47,127 @@ BAND = (0.7, 4.0)
 
 def arr(x) -> list:
     return np.asarray(x, dtype=float).tolist()
+
+
+def estimate_json(e: HeartRateEstimate) -> dict:
+    return {
+        "status": e.status,
+        "failure_reason": e.failure_reason,
+        "heart_rate_bpm": e.heart_rate_bpm,
+        "confidence": e.confidence,
+        "quality_class": e.quality_class,
+        "duration_s": e.duration_s,
+        "snr_db": e.snr_db,
+        "coverage": e.coverage,
+        "stability": e.stability,
+        "peak_heart_rate_bpm": e.peak_heart_rate_bpm,
+        "peak_agreement": e.peak_agreement,
+        "beats": e.beats,
+        "windows": [
+            {
+                "start_ms": w.start_ms,
+                "end_ms": w.end_ms,
+                "status": w.status,
+                "heart_rate_bpm": w.heart_rate_bpm,
+                "snr_db": w.snr_db,
+                "motion_fraction": w.motion_fraction,
+            }
+            for w in e.windows
+        ],
+    }
+
+
+def heart_rate_fixtures(rng: np.random.Generator) -> dict:
+    """Spectrum, peak and heart-rate stages, fed with pipeline outputs."""
+    t = np.arange(300) / FS
+    window = np.sin(2 * np.pi * 1.37 * t + 0.4) + 0.4 * np.sin(2 * np.pi * 2.74 * t) + 0.5 * rng.normal(size=300)
+    spec = band_spectrum(window, FS, BAND)
+    peak = spectral_peak(spec)
+    leak = band_spectrum(np.sin(2 * np.pi * 0.45 * t), FS, BAND)
+    spectrum = {
+        "x": arr(window),
+        "freqs": arr(spec.freqs),
+        "power": arr(spec.power),
+        "bin_hz": spec.bin_hz,
+        "guard_max": spec.guard_max,
+        "peak_hz": peak.frequency_hz,
+        "at_band_edge": peak.at_band_edge,
+        "snr_db": snr_db(spec, peak.frequency_hz),
+        "leakage": {"guard_max": leak.guard_max, "at_band_edge": spectral_peak(leak).at_band_edge},
+    }
+
+    t2 = np.arange(600) / FS
+    x = np.sin(2 * np.pi * 1.15 * t2) + 0.35 * np.sin(2 * np.pi * 2.3 * t2 + 0.7) + 0.35 * rng.normal(size=600)
+    x[100:104] = x[100]  # a plateau
+    motion = np.zeros(600, dtype=bool)
+    motion[300:360] = True
+    found = detect_peaks(x, FS, BAND[1])
+    beats = beat_intervals(x, FS, BAND, motion)
+    peaks = {
+        "x": arr(x),
+        "motion": motion.tolist(),
+        "peaks": found.tolist(),
+        "times_s": arr(refine_peak_times(x, found, FS)),
+        "intervals_s": arr(beats.intervals_s),
+    }
+
+    cases = []
+    traces = generate(
+        SyntheticConfig(duration_s=30, heart_rate_bpm=78, noise_std=0.2, flicker_amplitude=0.003, seed=21)
+    )
+    center = np.column_stack([np.full(traces.t_ms.size, 320.0), np.full(traces.t_ms.size, 240.0)])
+    center[500:530, 0] += 60 * np.sin(np.linspace(0, np.pi, 30))  # head movement at ~17 s
+    width = np.full(traces.t_ms.size, 180.0)
+    result = extract_pulse_signals(
+        traces.t_ms, traces.rgb, background=traces.background, center_xy=center, face_width=width
+    )
+    estimates = analyze_heart_rate(result)
+    step_ms = 1000.0 / result.fs
+    for name in ("POS", "CHROM", "GREEN", "ICA"):
+        r = result.results[name]
+        offset = round((r.t_ms[0] - result.t_ms[0]) / step_ms)
+        cases.append(
+            {
+                "name": f"pulse-78-{name}",
+                "algorithm": name,
+                "t_ms": arr(r.t_ms),
+                "signal": arr(r.signal),
+                "motion": result.motion_mask[offset : offset + r.signal.size].tolist(),
+                "flat": r.flat,
+                "expected": estimate_json(estimates[name]),
+            }
+        )
+
+    noise = generate(SyntheticConfig(duration_s=20, pulse_amplitude=0.0, noise_std=0.2, seed=22))
+    noise_result = extract_pulse_signals(noise.t_ms, noise.rgb, background=noise.background, algorithms=["POS"])
+    r = noise_result.results["POS"]
+    cases.append(
+        {
+            "name": "noise-only-POS",
+            "algorithm": "POS",
+            "t_ms": arr(r.t_ms),
+            "signal": arr(r.signal),
+            "motion": noise_result.motion_mask.tolist(),
+            "flat": r.flat,
+            "expected": estimate_json(analyze_heart_rate(noise_result)["POS"]),
+        }
+    )
+
+    t3 = np.arange(900) / FS
+    jump = np.where(t3 < 15, np.sin(2 * np.pi * 1.0 * t3), np.sin(2 * np.pi * 1.9 * t3))
+    still = np.zeros(900, dtype=bool)
+    cases.append(
+        {
+            "name": "rhythm-change",
+            "algorithm": "POS",
+            "t_ms": arr(t3 * 1000),
+            "signal": arr(jump),
+            "motion": still.tolist(),
+            "flat": False,
+            "expected": estimate_json(estimate_heart_rate(jump, t3 * 1000, FS, BAND, still, algorithm="POS")),
+        }
+    )
+    return {"spectrum": spectrum, "peaks": peaks, "cases": cases}
 
 
 def build_fixtures() -> dict:
@@ -141,6 +265,7 @@ def build_fixtures() -> dict:
         },
     }
 
+    fixtures["heart_rate"] = heart_rate_fixtures(np.random.default_rng(7))
     return fixtures
 
 

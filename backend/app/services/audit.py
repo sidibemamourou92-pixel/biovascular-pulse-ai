@@ -27,6 +27,9 @@ class AuditAction:
     PROFILE_UPDATED = "user.profile_updated"
     ACCOUNT_DELETED = "user.account_deleted"
     MEASUREMENTS_DELETED = "measurements.deleted"
+    MEASUREMENT_SAVED = "measurements.saved"
+    CONSENT_GRANTED = "consent.granted"
+    CONSENT_WITHDRAWN = "consent.withdrawn"
     ORGANIZATION_CREATED = "organization.created"
 
 

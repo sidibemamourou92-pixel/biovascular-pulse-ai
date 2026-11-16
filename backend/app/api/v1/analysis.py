@@ -1,4 +1,4 @@
-"""Server-side signal extraction with the Python reference engine.
+"""Server-side signal extraction and heart-rate estimation with the Python reference engine.
 
 Stateless: the derived samples are processed in memory and discarded. Only the
 fact that processing took place is audited (no signal data).
@@ -11,11 +11,50 @@ from fastapi import APIRouter, Request
 from app.api.deps import CurrentUser, DbSession
 from app.core.errors import ValidationFailedError
 from app.core.rate_limit import enforce_rate_limit
-from app.schemas.analysis import EngineOut, RppgAlgorithmOut, RppgErrorOut, RppgRequest, RppgResponse, SegmentOut
+from app.schemas.analysis import (
+    EngineOut,
+    HeartRateOut,
+    HeartRateWindowOut,
+    RppgAlgorithmOut,
+    RppgErrorOut,
+    RppgRequest,
+    RppgResponse,
+    SegmentOut,
+)
 from app.services.audit import record_audit
 from app.signal import ENGINE_NAME, ENGINE_VERSION, PipelineConfig, SignalValidationError, extract_pulse_signals
+from app.signal.heart_rate import FAILURE_MESSAGES, HeartRateEstimate, analyze_heart_rate
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
+
+
+def heart_rate_out(e: HeartRateEstimate) -> HeartRateOut:
+    return HeartRateOut(
+        status=e.status,
+        failure_reason=e.failure_reason,
+        failure_message=FAILURE_MESSAGES.get(e.failure_reason) if e.failure_reason else None,
+        heart_rate_bpm=e.heart_rate_bpm,
+        confidence=e.confidence,
+        quality_class=e.quality_class,
+        duration_s=e.duration_s,
+        snr_db=e.snr_db,
+        coverage=e.coverage,
+        stability=e.stability,
+        peak_heart_rate_bpm=e.peak_heart_rate_bpm,
+        peak_agreement=e.peak_agreement,
+        beats=e.beats,
+        windows=[
+            HeartRateWindowOut(
+                start_ms=w.start_ms,
+                end_ms=w.end_ms,
+                status=w.status,
+                heart_rate_bpm=w.heart_rate_bpm,
+                snr_db=w.snr_db,
+                motion_fraction=w.motion_fraction,
+            )
+            for w in e.windows
+        ],
+    )
 
 
 @router.post(
@@ -24,8 +63,9 @@ router = APIRouter(prefix="/analysis", tags=["analysis"])
     summary="Extract rPPG signals from derived colour samples (reference engine)",
     description=(
         "Runs the Python reference implementation of GREEN, CHROM, POS and ICA on per-frame mean skin "
-        "colours. Requires explicit consent; accepts derived values only (never video) and stores nothing. "
-        "The result is an experimental waveform in arbitrary units — no physiological value is derived."
+        "colours, then estimates heart rate per algorithm (windowed spectral estimate, blind SNR, explicit "
+        "failure when quality is insufficient). Requires explicit consent; accepts derived values only (never "
+        "video) and stores nothing."
     ),
 )
 def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbSession) -> RppgResponse:
@@ -44,6 +84,7 @@ def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbS
         )
     except SignalValidationError as exc:
         raise ValidationFailedError(exc.message, code=f"signal_{exc.code}") from exc
+    estimates = analyze_heart_rate(result)
 
     record_audit(
         db,
@@ -70,4 +111,5 @@ def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbS
         },
         errors={name: RppgErrorOut(code=e.code, message=e.message) for name, e in result.errors.items()},
         motion_mask=result.motion_mask.tolist(),
+        heart_rate={name: heart_rate_out(e) for name, e in estimates.items()},
     )

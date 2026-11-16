@@ -1,4 +1,4 @@
-"""Read/delete access to a user's own measurement history.
+"""Create, read and delete a user's own measurement history.
 
 All queries are scoped to the data subject (``user_id``). Organisation and
 professional access paths will be added with their own consent checks; they
@@ -9,25 +9,48 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
+from statistics import mean
 from zoneinfo import ZoneInfo
 
+from fastapi import Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.errors import NotFoundError
-from app.models.enums import MetricType, SessionStatus, ValueStatus
-from app.models.measurement import MeasurementSession
+from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
+from app.models.enums import (
+    ConsentType,
+    MeasurementContext,
+    MetricType,
+    ProcessingMode,
+    QualityClass,
+    SessionStatus,
+    SignalSource,
+    ValueStatus,
+)
+from app.models.measurement import MeasurementSession, PhysiologicalMeasurement, SignalQualityRecord
+from app.models.user import User
 from app.schemas.measurement import (
     DailyMetricPoint,
+    MeasurementCreate,
     MeasurementSummaryOut,
     MetricValueOut,
+    QualityWindowIn,
     SessionDetailOut,
     SessionSummaryOut,
     SignalQualityOut,
 )
+from app.services import consents
 
 MAX_SUMMARY_SESSIONS = 5000
+
+# Server-side policy (mirrors app.signal.heart_rate): the client cannot choose
+# how a value is labelled.
+MIN_CONFIDENCE = 0.5
+GOOD_WINDOW_SNR_DB = 6.0
+# Accepted camera heart-rate values are ESTIMATED; MEASURED is reserved until
+# the engine is validated against a reference device.
+ACCEPTED_VALUE_STATUS = ValueStatus.ESTIMATED
 
 
 def _overall_quality(session: MeasurementSession):
@@ -167,3 +190,117 @@ def delete_all_sessions(db: Session, user_id: uuid.UUID) -> int:
     quality records, session reports) are removed by ON DELETE CASCADE."""
     result = db.execute(delete(MeasurementSession).where(MeasurementSession.user_id == user_id))
     return result.rowcount or 0
+
+
+def session_quality_class(status: str, confidence: float, failure_reason: str | None) -> QualityClass:
+    if status == "failed":
+        no_signal = failure_reason in ("no_signal", "insufficient_duration")
+        return QualityClass.UNUSABLE if no_signal else QualityClass.POOR
+    if confidence >= 0.9:
+        return QualityClass.EXCELLENT
+    if confidence >= 0.75:
+        return QualityClass.GOOD
+    return QualityClass.FAIR
+
+
+def window_quality_class(w: QualityWindowIn) -> QualityClass:
+    if w.status == "flat":
+        return QualityClass.UNUSABLE
+    if w.status != "valid":
+        return QualityClass.POOR
+    return QualityClass.GOOD if (w.snr_db or 0) >= GOOD_WINDOW_SNR_DB else QualityClass.FAIR
+
+
+def sessions_this_month(db: Session, user_id: uuid.UUID) -> int:
+    now = datetime.now(UTC)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    stmt = _scoped(user_id, month_start, None)
+    return db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+
+def create_session(
+    db: Session, user: User, data: MeasurementCreate, *, monthly_limit: int | None, request: Request | None
+) -> SessionDetailOut:
+    if consents.active_consent(db, user.id, ConsentType.CLOUD_MEASUREMENT_STORAGE) is None:
+        if not data.consent:
+            raise ForbiddenError(
+                "Your consent is required before derived measurements can be stored.", code="consent_required"
+            )
+        consents.grant(db, user.id, ConsentType.CLOUD_MEASUREMENT_STORAGE, request=request, source="measurement_save")
+
+    if monthly_limit is not None and sessions_this_month(db, user.id) >= monthly_limit:
+        raise ForbiddenError(f"Your plan allows {monthly_limit} saved sessions per month.", code="plan_limit_reached")
+
+    hr = data.heart_rate
+    if hr.status == "ok" and hr.confidence < MIN_CONFIDENCE:
+        raise ValidationFailedError(
+            "A heart-rate value below the minimum confidence cannot be stored.", code="confidence_too_low"
+        )
+    if any(w.end_s > data.duration_seconds + 1 for w in data.quality_windows):
+        raise ValidationFailedError("Quality windows extend beyond the session.", code="invalid_windows")
+
+    ok = hr.status == "ok"
+    quality = session_quality_class(hr.status, hr.confidence, hr.failure_reason)
+    session = MeasurementSession(
+        context=MeasurementContext.PERSONAL,
+        user_id=user.id,
+        conducted_by_id=user.id,
+        status=SessionStatus.COMPLETED if ok else SessionStatus.FAILED,
+        processing_mode=ProcessingMode.BROWSER,
+        algorithm=data.algorithm,
+        algorithm_version=data.algorithm_version,
+        started_at=data.started_at,
+        ended_at=data.ended_at,
+        duration_seconds=round(data.duration_seconds, 2),
+        mean_frame_rate=round(data.mean_frame_rate, 2) if data.mean_frame_rate else None,
+        failure_reason=None if ok else hr.failure_reason,
+        device_info={},
+        parameters=data.parameters.model_dump(mode="json"),
+    )
+    session.measurements.append(
+        PhysiologicalMeasurement(
+            metric_type=MetricType.HEART_RATE,
+            value=round(hr.heart_rate_bpm, 1) if ok and hr.heart_rate_bpm is not None else None,
+            unit="bpm",
+            value_status=ACCEPTED_VALUE_STATUS if ok else ValueStatus.UNAVAILABLE,
+            signal_source=SignalSource.CAMERA_RPPG,
+            confidence=round(hr.confidence, 4),
+            algorithm=data.algorithm,
+            details={
+                "snr_db": hr.snr_db,
+                "coverage": hr.coverage,
+                "stability": hr.stability,
+                "peak_heart_rate_bpm": hr.peak_heart_rate_bpm,
+                "peak_agreement": hr.peak_agreement,
+                "beats": hr.beats,
+                "failure_reason": hr.failure_reason,
+            },
+        )
+    )
+    windows = data.quality_windows
+    session.quality_records.append(
+        SignalQualityRecord(
+            window_start_s=None,
+            window_end_s=None,
+            motion_score=round(1 - mean(w.motion_fraction for w in windows), 4) if windows else None,
+            snr_db=hr.snr_db,
+            stability_score=hr.stability,
+            overall_confidence=round(hr.confidence, 4),
+            quality_class=quality,
+            details={"coverage": hr.coverage, "windows": len(windows)},
+        )
+    )
+    for w in windows:
+        session.quality_records.append(
+            SignalQualityRecord(
+                window_start_s=w.start_s,
+                window_end_s=w.end_s,
+                motion_score=round(1 - w.motion_fraction, 4),
+                snr_db=w.snr_db,
+                quality_class=window_quality_class(w),
+                details={"status": w.status, "heart_rate_bpm": w.heart_rate_bpm},
+            )
+        )
+    db.add(session)
+    db.flush()
+    return to_detail(session)

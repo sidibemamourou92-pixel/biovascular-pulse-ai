@@ -7,8 +7,12 @@ from app.api.v1.auth import clear_refresh_cookie
 from app.core.errors import UnauthorizedError
 from app.core.rate_limit import enforce_rate_limit
 from app.core.security import verify_password
+from app.models.enums import ConsentType
+from app.schemas.measurement import ConsentOut, ConsentWithdrawOut
 from app.schemas.user import DeleteAccountRequest, UserOut, UserUpdate
+from app.services import consents
 from app.services.audit import AuditAction, record_audit
+from app.services.measurements import delete_all_sessions
 from app.services.users import build_user_out, delete_account
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -47,3 +51,36 @@ def delete_me(data: DeleteAccountRequest, user: CurrentUser, request: Request, d
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     clear_refresh_cookie(response)
     return response
+
+
+@router.get("/me/consents", response_model=list[ConsentOut], summary="My consent records")
+def list_my_consents(user: CurrentUser, db: DbSession) -> list[ConsentOut]:
+    return consents.list_consents(db, user.id)
+
+
+@router.post(
+    "/me/consents/{consent_type}/withdraw",
+    response_model=ConsentWithdrawOut,
+    summary="Withdraw a consent",
+    description=(
+        "Withdrawing consent to store measurements also permanently deletes the stored measurement history, "
+        "because that consent is its only legal basis."
+    ),
+)
+def withdraw_my_consent(
+    consent_type: ConsentType, user: CurrentUser, request: Request, db: DbSession
+) -> ConsentWithdrawOut:
+    enforce_rate_limit(f"users:consent:{user.id}", limit=20, window_seconds=3600)
+    consents.withdraw(db, user.id, consent_type, request=request)
+    deleted = 0
+    if consent_type == ConsentType.CLOUD_MEASUREMENT_STORAGE:
+        deleted = delete_all_sessions(db, user.id)
+        record_audit(
+            db,
+            AuditAction.MEASUREMENTS_DELETED,
+            request=request,
+            actor_user_id=user.id,
+            details={"scope": "all", "count": deleted, "reason": "consent_withdrawn"},
+        )
+    db.commit()
+    return ConsentWithdrawOut(consents=consents.list_consents(db, user.id), deleted_sessions=deleted)

@@ -7,10 +7,19 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.errors import ValidationFailedError
-from app.schemas.measurement import DeletedCountOut, MeasurementSummaryOut, SessionDetailOut, SessionListOut
+from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.rate_limit import enforce_rate_limit
+from app.models.user import User
+from app.schemas.measurement import (
+    DeletedCountOut,
+    MeasurementCreate,
+    MeasurementSummaryOut,
+    SessionDetailOut,
+    SessionListOut,
+)
 from app.services import measurements as svc
 from app.services.audit import AuditAction, record_audit
+from app.services.billing import get_current_subscription
 
 router = APIRouter(prefix="/measurements", tags=["measurements"])
 
@@ -30,6 +39,42 @@ def _validate_range(start: datetime | None, end: datetime | None) -> tuple[datet
     if start and end and end - start > timedelta(days=MAX_RANGE_DAYS):
         raise ValidationFailedError(f"Date range cannot exceed {MAX_RANGE_DAYS} days.", code="invalid_range")
     return start, end
+
+
+def _monthly_session_limit(db: DbSession, user: User) -> int | None:
+    try:
+        limit = get_current_subscription(db, user).plan.limits.get("sessions_per_month")
+    except NotFoundError:
+        return None
+    return int(limit) if limit is not None else None
+
+
+@router.post(
+    "",
+    response_model=SessionDetailOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Save a session processed in the browser",
+    description=(
+        "Stores derived values only — the heart-rate result, its confidence and signal-quality metadata. "
+        "Requires the user's consent to store measurements (given with `consent: true` the first time, "
+        "withdrawable in settings). The server decides the value status: accepted values are stored as "
+        "ESTIMATED and failed estimates as UNAVAILABLE with no value."
+    ),
+)
+def create_measurement(data: MeasurementCreate, user: CurrentUser, request: Request, db: DbSession) -> SessionDetailOut:
+    enforce_rate_limit(f"measurements:create:{user.id}", limit=60, window_seconds=3600)
+    detail = svc.create_session(db, user, data, monthly_limit=_monthly_session_limit(db, user), request=request)
+    record_audit(
+        db,
+        AuditAction.MEASUREMENT_SAVED,
+        request=request,
+        actor_user_id=user.id,
+        resource_type="measurement_session",
+        resource_id=detail.id,
+        details={"status": detail.status.value, "algorithm": detail.algorithm},
+    )
+    db.commit()
+    return detail
 
 
 @router.get("", response_model=SessionListOut, summary="List my measurement sessions")

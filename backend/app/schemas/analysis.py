@@ -22,7 +22,8 @@ Colour = Annotated[list[Annotated[float, Field(allow_inf_nan=False, ge=0, le=255
 Pair = Annotated[list[FiniteFloat], Field(min_length=2, max_length=2)]
 
 DISCLAIMER = (
-    "Experimental signal in arbitrary units. No physiological value is derived. "
+    "Waveforms are experimental signals in arbitrary units. Heart-rate values are camera-based estimates, "
+    "reported only when signal quality allows; they are not validated against a reference device yet. "
     "BioVascular Pulse AI is not a medical device."
 )
 
@@ -100,6 +101,34 @@ class RppgErrorOut(ApiModel):
     message: str
 
 
+class HeartRateWindowOut(ApiModel):
+    start_ms: float
+    end_ms: float
+    status: Literal["valid", "flat", "motion", "band_edge", "low_snr"]
+    heart_rate_bpm: float | None
+    snr_db: float | None
+    motion_fraction: float
+
+
+class HeartRateOut(ApiModel):
+    """Heart-rate estimate for one algorithm. ``heart_rate_bpm`` is null whenever ``status`` is "failed"."""
+
+    status: Literal["ok", "failed"]
+    failure_reason: str | None
+    failure_message: str | None
+    heart_rate_bpm: float | None
+    confidence: float
+    quality_class: str
+    duration_s: float
+    snr_db: float | None
+    coverage: float
+    stability: float | None
+    peak_heart_rate_bpm: float | None
+    peak_agreement: bool | None
+    beats: int
+    windows: list[HeartRateWindowOut]
+
+
 class RppgResponse(ApiModel):
     engine: EngineOut
     fs: float
@@ -108,4 +137,5 @@ class RppgResponse(ApiModel):
     results: dict[str, RppgAlgorithmOut]
     errors: dict[str, RppgErrorOut]
     motion_mask: list[bool]
+    heart_rate: dict[str, HeartRateOut]
     disclaimer: str = DISCLAIMER

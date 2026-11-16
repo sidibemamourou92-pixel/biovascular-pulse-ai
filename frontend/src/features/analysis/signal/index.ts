@@ -10,3 +10,17 @@ export {
   type PipelineResult,
 } from './pipeline'
 export { SignalValidationError, type Rgb } from './validation'
+export {
+  analyzeHeartRate,
+  DEFAULT_HEART_RATE_CONFIG,
+  estimateHeartRate,
+  FAILURE_MESSAGES,
+  latestWindowEstimate,
+  type FailureReason,
+  type HeartRateConfig,
+  type HeartRateEstimate,
+  type HeartRateWindow,
+  type LiveHeartRate,
+  type QualityClass,
+  type WindowStatus,
+} from './heartRate'

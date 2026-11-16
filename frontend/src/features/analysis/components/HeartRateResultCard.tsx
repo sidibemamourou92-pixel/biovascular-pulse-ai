@@ -32,7 +32,12 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
 }
 
 function crossCheck(e: HeartRateEstimate): { value: string; hint: string } {
-  if (e.peakHeartRateBpm === null) return { value: 'Not available', hint: 'Too few clear beats; confidence lowered.' }
+  if (e.peakHeartRateBpm === null) {
+    return {
+      value: 'Not available',
+      hint: e.status === 'ok' ? 'Too few clear beats; confidence lowered.' : 'Too few clear beats.',
+    }
+  }
   const value = `${formatNumber(e.peakHeartRateBpm, 1)} bpm from ${e.beats} beats`
   return e.peakAgreement
     ? { value, hint: 'Agrees with the spectral estimate.' }
@@ -112,10 +117,18 @@ function Comparison({
         <caption className="sr-only">Heart-rate estimate per algorithm</caption>
         <thead className="bg-raised text-xs text-muted">
           <tr>
-            <th scope="col" className="px-3 py-2 font-medium">Algorithm</th>
-            <th scope="col" className="px-3 py-2 font-medium">Result</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">Confidence</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">SNR</th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              Algorithm
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              Result
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">
+              Confidence
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">
+              SNR
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line tabular-nums">
@@ -137,13 +150,13 @@ function Comparison({
                   {!e ? (
                     <span className="text-muted">Not computed</span>
                   ) : e.status === 'ok' ? (
-                    `${formatNumber(e.heartRateBpm!, 1)} bpm`
+                    <span className="whitespace-nowrap">{formatNumber(e.heartRateBpm!, 1)} bpm</span>
                   ) : (
                     <span className="text-muted">No value · {FAILURE_MESSAGES[e.failureReason!]}</span>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right text-muted">{e?.status === 'ok' ? pct(e.confidence) : '—'}</td>
-                <td className="px-3 py-2 text-right text-muted">
+                <td className="px-3 py-2 text-right whitespace-nowrap text-muted">{e?.status === 'ok' ? pct(e.confidence) : '—'}</td>
+                <td className="px-3 py-2 text-right whitespace-nowrap text-muted">
                   {e?.snrDb == null ? '—' : `${formatNumber(e.snrDb, 1)} dB`}
                 </td>
               </tr>

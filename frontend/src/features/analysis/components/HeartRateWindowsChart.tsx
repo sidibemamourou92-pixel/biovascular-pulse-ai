@@ -79,24 +79,34 @@ export function HeartRateWindowsChart({ estimate, t0Ms }: { estimate: HeartRateE
     }
   })
   const accepted = rows.filter((r) => r.bpm !== null).length
+  // With no accepted window there is nothing to plot; the table explains each rejection.
+  const shown = accepted === 0 ? 'table' : view
 
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
           Heart rate per 10-second window · {accepted} of {rows.length} windows accepted
+          {estimate.heartRateBpm !== null && (
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="inline-block w-4 border-t border-dashed border-muted" aria-hidden="true" />
+              session estimate {formatNumber(estimate.heartRateBpm, 0)} bpm
+            </span>
+          )}
         </p>
-        <button
-          type="button"
-          onClick={() => setView((v) => (v === 'chart' ? 'table' : 'chart'))}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-raised hover:text-ink"
-          aria-pressed={view === 'table'}
-        >
-          {view === 'chart' ? <Table2 className="h-3.5 w-3.5" /> : <BarChart3 className="h-3.5 w-3.5" />}
-          {view === 'chart' ? 'Show as table' : 'Show as chart'}
-        </button>
+        {accepted > 0 && (
+          <button
+            type="button"
+            onClick={() => setView((v) => (v === 'chart' ? 'table' : 'chart'))}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-raised hover:text-ink"
+            aria-pressed={view === 'table'}
+          >
+            {view === 'chart' ? <Table2 className="h-3.5 w-3.5" /> : <BarChart3 className="h-3.5 w-3.5" />}
+            {view === 'chart' ? 'Show as table' : 'Show as chart'}
+          </button>
+        )}
       </div>
-      {view === 'chart' ? (
+      {shown === 'chart' ? (
         <figure aria-label="Heart rate per analysis window" className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
@@ -120,17 +130,7 @@ export function HeartRateWindowsChart({ estimate, t0Ms }: { estimate: HeartRateE
                 width={36}
               />
               {estimate.heartRateBpm !== null && (
-                <ReferenceLine
-                  y={estimate.heartRateBpm}
-                  stroke={AXIS_TEXT}
-                  strokeDasharray="4 4"
-                  label={{
-                    value: `Estimate ${formatNumber(estimate.heartRateBpm, 0)}`,
-                    position: 'insideTopRight',
-                    fill: AXIS_TEXT,
-                    fontSize: 11,
-                  }}
-                />
+                <ReferenceLine y={estimate.heartRateBpm} stroke={AXIS_TEXT} strokeDasharray="4 4" />
               )}
               <Tooltip
                 content={(props) => <WindowTooltip {...(props as TooltipContentProps<number, string>)} />}
@@ -158,10 +158,18 @@ export function HeartRateWindowsChart({ estimate, t0Ms }: { estimate: HeartRateE
             <caption className="sr-only">Heart rate per analysis window</caption>
             <thead className="sticky top-0 bg-raised text-left text-xs text-muted">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">Window</th>
-                <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">bpm</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">SNR (dB)</th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Window
+                </th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Status
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  bpm
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  SNR (dB)
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line tabular-nums">

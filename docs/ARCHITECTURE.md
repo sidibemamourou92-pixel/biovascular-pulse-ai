@@ -167,7 +167,11 @@ SciPy is the gold standard for filter design; the in-house FastICA is checked ag
 **Algorithm notes.** POS: overlap-add normalised by window count (documented deviation, so edges share the
 interior scale). CHROM: periodic Hann, 50 % overlap; the first/last half-windows are not valid and are cropped.
 ICA: component with the most prominent in-band periodogram peak; channels with no relative variation are
-treated as empty so round-off residue can never become a signal. Every algorithm validates inputs (shape,
+treated as empty so round-off residue can never become a signal. FastICA iterates to a per-component fixed
+point (1 − |cos| < 1e-12, at most 500 iterations) and the *selected* component must have converged; otherwise
+ICA reports `not_converged`. Without this rule, recordings whose other sources are Gaussian noise made
+symmetric FastICA oscillate and the output chaotic (a 1e-14 relative input change moved it by up to 3.7
+z-units), so browser and server could disagree. Every algorithm validates inputs (shape,
 finite, duration, positive means) and outputs (finite, length); a failing algorithm is reported per
 algorithm without failing the others.
 
@@ -176,17 +180,64 @@ as `POST /api/v1/analysis/rppg`: authenticated, rate-limited, requires `consent:
 per-frame values only (schema has no field for images), at most 7,200 samples / 120 s, processes in memory and
 stores nothing — only an audit event (`analysis.rppg_processed`, sample count, algorithms, `stored: false`).
 
-**Limits of this phase.** Outputs are waveforms in arbitrary units; no heart rate or signal quality is derived
-yet. Validation so far uses synthetic traces and synthetic videos only; validation against reference
-recordings with contact-PPG ground truth is phase 5 work.
+## Heart rate and signal quality (phase 5, implemented)
 
-## Physiological values (planned — phases 5–6)
+```
+pulse signal (one algorithm) + motion mask
+   └─ 10 s windows, 1 s step
+        motion fraction > 10 %            → window "motion"
+        Hann periodogram, zero-padded to ≤ 0.005 Hz bins, in-band bins (0.7–4 Hz) + 0.3 Hz guard bands
+        peak on a band edge / guard stronger → window "band_edge" (dominant component outside the range)
+        blind SNR (de Haan & Jeanne 2013) < 1.5 dB → window "low_snr"
+        otherwise                           → window "valid": rate = parabolically interpolated peak
+   └─ session: duration ≥ 15 s · coverage (valid windows) ≥ 50 % · stability (valid windows within ±7 bpm of
+      the median) ≥ 60 % · confidence ≥ 0.5  → heart rate = median of valid windows
+   └─ cross-check: systolic peaks (scipy.signal.find_peaks rules, distance 1/4 Hz, prominence 0.5) → median
+      inter-beat interval; disagreement > max(5 bpm, 5 %) multiplies confidence by 0.8
+```
 
-- Heart rate from artifact-free windows; SNR and confidence; insufficient quality ends the session as `FAILED`
-  with a `failure_reason` and no values.
-- Values carry `value_status` (`MEASURED` / `ESTIMATED` / `EXPERIMENTAL` / `UNAVAILABLE`), `confidence`,
-  `algorithm` and `algorithm_version` for reproducibility; `measurement_sessions.processing_mode` records
-  `BROWSER` vs `SERVER`.
+`confidence = 0.4·snr_score + 0.3·coverage + 0.3·stability` (× 0.8 without peak agreement), where
+`snr_score` maps 1.5–6 dB to 0–1. Any failed gate returns **no value** and one of `insufficient_duration`,
+`no_signal`, `excessive_motion`, `low_signal_quality`, `unstable_estimate`.
+
+| Browser (`signal/`) | Server (`app/signal/`) |
+|---|---|
+| `spectrum.ts` — direct DFT on in-band and guard bins | `spectrum.py` — `numpy.fft.rfft` |
+| `peaks.ts` — replica of `find_peaks(distance, prominence)` | `peaks.py` — SciPy |
+| `heartRate.ts` — windows, gates, confidence, live window | `heart_rate.py` |
+
+**Calibration** (`backend/scripts/calibrate_snr_threshold.py`, synthetic): on noise-only input the 99.9th
+percentile of window SNR is 0.9–1.5 dB depending on the algorithm, hence the 1.5 dB threshold; 0 of 200
+noise-only sessions were accepted by any algorithm. With a pulse, POS accepted 50/50 sessions at relative
+amplitude ≥ 0.004 (mean absolute error 0.07–0.14 bpm) and 6/50 at 0.002; weaker pulses are rejected rather
+than estimated. The other thresholds are engineering choices, provisional until validated with recordings
+that have a contact-PPG or ECG reference.
+
+**Status policy.** Accepted camera heart rates are stored as `ESTIMATED`; `MEASURED` is reserved until the
+engine has been validated against a reference device. Failed estimates are stored (if the person saves them)
+as `UNAVAILABLE` with a NULL value and the session as `FAILED` with the reason code — the database constraint
+`value_matches_status` makes a value with `UNAVAILABLE` impossible.
+
+**Saving (`POST /api/v1/measurements`).** Derived values only — the result, its confidence and per-window
+quality; unknown fields are rejected (`extra="forbid"`), so the client cannot send images or choose a value
+status. Requires an active `CLOUD_MEASUREMENT_STORAGE` consent, recorded on first save with `consent: true`
+(policy version, time, audit event). Plan limits (`sessions_per_month`) are enforced. Withdrawing the consent
+(`POST /users/me/consents/CLOUD_MEASUREMENT_STORAGE/withdraw`) also deletes the stored history, since that
+consent is its only legal basis (GDPR art. 17(1)(b)).
+
+**Third-party requests.** MediaPipe Tasks Vision 1.1.1 contains a usage logger that posts to
+`odml.pa.googleapis.com` and cannot be disabled through its API. The vision worker installs a same-origin
+`fetch` guard (`engine/networkGuard.ts`) so it is blocked in every environment; in production the CSP
+(`connect-src 'self'`) blocks it as well.
+
+**Limits.** Verified with synthetic traces and synthetic videos (72 and 96 bpm recovered at 72.0 and 96.0
+bpm; static video → `no_signal`). Not yet validated on people: skin-tone, lighting and motion performance
+must be measured on reference datasets before any value can be labelled `MEASURED`.
+
+## Physiological values (planned — phase 6)
+
+- PRV (experimental) from the beat times already detected, always labelled PRV, never HRV.
+- Respiratory rate (experimental) from respiratory modulation of the pulse signal.
 
 ## Security controls
 
@@ -200,6 +251,8 @@ recordings with contact-PPG ground truth is phase 5 work.
 | Containers | Non-root backend user, unprivileged Nginx image, DB bound to localhost |
 
 ## Open items
+
+- Validation of heart rate against reference datasets with contact-PPG/ECG ground truth (see roadmap).
 
 - Billing provider integration and webhooks (`app/services/billing.PaymentProvider` defines the contract).
 - Data-retention job honouring plan `history_days` and `users.measurement_retention_days`.

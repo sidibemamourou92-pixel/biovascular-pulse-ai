@@ -6,8 +6,8 @@
 | 2 | Landing page, authentication, dashboards | ✅ Complete |
 | 3 | Webcam acquisition and face detection (permissions, preview, positioning guide, landmarks, lighting/motion/FPS indicators) | ✅ Complete (released as *Preview*) |
 | 4 | rPPG signal extraction (skin ROI, RGB traces, normalisation, GREEN/CHROM/POS/ICA modules with tests) | ✅ Complete (Preview · experimental) |
-| 5 | Heart rate and signal quality (spectral estimate, peak detection, confidence, explicit failure) | Next |
-| 6 | PRV (experimental) and respiratory estimate (experimental) | Planned |
+| 5 | Heart rate and signal quality (spectral estimate, peak detection, confidence, explicit failure) | ✅ Complete (Preview · values *Estimated*) |
+| 6 | PRV (experimental) and respiratory estimate (experimental) | Next |
 | 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | Planned |
 | 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | Planned |
 | 9 | Subscriptions & billing provider, PDF reports, administration | Planned |
@@ -46,7 +46,39 @@
 - **UI:** live 10-second waveform with algorithm selector and motion shading; recorded-signal view with CSV
   export (signals and raw colour samples); optional, consented server reference check. Nothing is stored.
 
-## Phase 5 entry notes
+## Phase 5 outcome
+
+- **Heart rate** per algorithm: 10 s windows (1 s step), Hann periodogram with parabolic peak, blind SNR
+  (de Haan & Jeanne 2013), out-of-band leakage guard, motion exclusion; session value = median of valid
+  windows; gates on duration, coverage, stability and confidence; beat-interval cross-check. Identical in the
+  browser and in Python (SciPy `find_peaks` replicated exactly); cross-validated on shared fixtures.
+- **Explicit failure:** five reason codes, each with an explanation and guidance in the UI; no value is ever
+  shown or stored for a failed estimate.
+- **SNR threshold** (1.5 dB) calibrated on the noise-only null distribution; 0/200 noise sessions accepted.
+- **UI:** live heart-rate window (shown only when the window passes the checks), recorded result with status,
+  quality, confidence, SNR, coverage, stability, beat cross-check, per-window chart with table view, algorithm
+  comparison, windows CSV; reference check compares heart rates too.
+- **Persistence:** consented saving (`POST /measurements`), server-decided value status (`ESTIMATED` /
+  `UNAVAILABLE`), plan monthly limit; consent records and withdrawal in Settings (withdrawal erases stored
+  history); dashboard shows saved results and readable failure reasons.
+- **Found and fixed by end-to-end testing:** MediaPipe's built-in usage logging to a Google endpoint (now
+  blocked in the worker); non-reproducible ICA output when FastICA does not converge (now `not_converged`).
+- **Verified** with synthetic videos in Chromium, in development and behind Nginx with the production CSP:
+  72 → 72.0 bpm, 96 → 96.0 bpm (all algorithms), static → `no_signal`; browser and server heart rates agree
+  to 0.01 bpm; no third-party requests; saved values appear on the dashboard as *Estimated*.
+
+## Phase 6 entry notes
+
+- PRV from the detected beat times (sub-sample peak times are already computed): mean IBI, SDNN, RMSSD, pNN50
+  only over artifact-free beat sequences, with outlier-interval rejection; always *Experimental*, always PRV.
+- Respiratory rate from amplitude/frequency modulation of the pulse signal, with its own quality gate.
+- Validation remains the main open item: obtain reference datasets with contact ground truth (e.g.
+  UBFC-rPPG, PURE; check licences and consent terms), report MAE/RMSE and Bland–Altman per algorithm, skin-tone
+  group and lighting; then recalibrate thresholds and decide whether any value may become `MEASURED`.
+- Moving-head recordings cannot start an acquisition (the live movement check blocks it); motion handling
+  inside a recording is covered by unit and fixture tests.
+
+## Phase 5 entry notes (historical)
 
 - Heart-rate estimation (Welch periodogram + peak interpolation; peak-to-peak as cross-check) on artifact-free
   windows; SNR as in de Haan & Jeanne 2013; confidence and the explicit-failure rule (no value below threshold).

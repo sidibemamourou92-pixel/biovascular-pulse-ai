@@ -57,6 +57,17 @@ return), `EmptyState`, `Spinner`, `PasswordChecklist`, and the status badges bel
 - Always labelled *Experimental*, with the algorithm's reference and limitation, and the statement that no
   physiological value is derived.
 
+### Heart rate
+
+- The value is shown large only when the estimate passed every gate, always with its value-status badge
+  (*Estimated*), quality badge and confidence; a failed estimate shows “—”, the *Unavailable* badge, the
+  reason and what to change — never a number.
+- Per-window chart: single cyan series of accepted windows only (rejected windows leave a gap), dashed muted
+  reference line for the session estimate explained in the caption, tooltip with window, value, status and
+  SNR; the table view lists every window with its status. With no accepted window, only the table is shown.
+- The live value is labelled “Live estimate from the last 10 s” and is replaced by the rejection reason
+  whenever the current window fails a check.
+
 ## Honesty rules for UI copy
 
 - Never show a physiological number that was not measured; illustrations are labelled "Illustration".

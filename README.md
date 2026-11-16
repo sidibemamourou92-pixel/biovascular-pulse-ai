@@ -11,10 +11,11 @@ environments.
 
 ## Status
 
-Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–4 are complete:**
-the SaaS foundation, in-browser webcam acquisition with face tracking, and experimental pulse-**waveform**
-extraction (GREEN, CHROM, POS, ICA). Physiological values — heart rate, signal-quality scoring, PRV,
-respiration (phases 5–6) — are **not implemented yet**; the UI labels them *In development* and never
+Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–5 are complete:**
+the SaaS foundation, in-browser webcam acquisition with face tracking, pulse-waveform extraction (GREEN,
+CHROM, POS, ICA) and **heart-rate estimation with signal-quality assessment** — reported as *Estimated* with a
+confidence, or as an explicit failure with no value. Heart-rate values have not yet been validated against a
+reference device. PRV and respiration (phase 6) are **not implemented yet**; the UI labels them and never
 simulates them.
 
 | Area | State |
@@ -29,7 +30,8 @@ simulates them.
 | Subscription plans catalogue + provider abstraction | ✅ Catalogue; payments not connected |
 | Webcam acquisition: permissions, live preview, face landmarks, skin regions, lighting / movement / position / FPS checks, timed acquisition with quality verdict — all in the browser | ✅ Phase 3 (Preview) |
 | rPPG signal extraction: GREEN / CHROM / POS / ICA in the browser and in a Python reference engine (cross-validated to ~1e-14), live waveform, motion-artifact flags, CSV export, consented server reference check | ✅ Phase 4 (Preview · experimental) |
-| Heart rate, signal-quality (SNR) scoring, PRV, respiration | ⏳ Phases 5–6 |
+| Heart rate per algorithm (windowed spectral estimate, blind SNR, beat cross-check, confidence, explicit failure), live estimate, per-window chart, consented saving, consent management, dashboard history | ✅ Phase 5 (Preview · values *Estimated*) |
+| PRV (experimental), respiratory rate (experimental) | ⏳ Phase 6 |
 | Professional, research, enterprise workspaces, reports, billing | ⏳ Phases 7–9 |
 
 ## Tech stack
@@ -105,20 +107,25 @@ make test        # backend (pytest, PostgreSQL) + frontend (Vitest)
 make lint        # ruff + eslint + tsc
 ```
 
-- **Backend (120 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
+- **Backend (209 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
   measurement scoping, database integrity constraints (an `UNAVAILABLE` value cannot carry a number),
   encryption at rest, migration integrity; the signal engine (filters vs. SciPy, detrending, resampling,
   illumination compensation, motion detection, each algorithm's validation and recovery of synthetic pulses
   at 55–110 bpm with noise, jitter and darker skin tones, robustness to in-band light flicker, FastICA vs.
-  scikit-learn, no fabricated signal from constant input), a check that the shared cross-validation fixtures
-  still match the engine, and the `/analysis/rppg` endpoint.
+  scikit-learn, no fabricated signal from constant input, ICA non-convergence), heart rate (spectrum, peak
+  leakage guard, SNR, peak detection vs. SciPy, window statuses, every failure path, noise never yields a
+  value), a check that the shared cross-validation fixtures still match the engine, the `/analysis/rppg`
+  endpoint, measurement saving (consent, server-decided status, rejected fields, plan limit, privacy) and
+  consent withdrawal.
   Tests require PostgreSQL at `TEST_DATABASE_URL` (default `…/biovascular_test`, created automatically by
   the Compose database). **The test database is wiped on every run.**
-- **Frontend (147 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
+- **Frontend (179 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
   page, pricing, contact form, dashboard states; camera errors and permission handling, landmark geometry,
   skin-region pixel statistics, quality rules (poor lighting, movement, low FPS, partial / no / multiple
-  faces), acquisition verdicts, the capture state machine; and **cross-validation of the browser signal
-  library against the Python/SciPy engine** on shared fixtures (`make fixtures` regenerates them).
+  faces), acquisition verdicts, the capture state machine, live and recorded heart rate, saving with consent,
+  consent withdrawal, the worker's third-party request guard; and **cross-validation of the browser signal
+  and heart-rate library against the Python/SciPy engine** on shared fixtures (`make fixtures` regenerates
+  them). The SNR threshold calibration is reproducible with `backend/scripts/calibrate_snr_threshold.py`.
 
 Any physiological values in tests are synthetic fixtures for software testing only.
 
@@ -154,6 +161,9 @@ docs/               architecture, design system, roadmap
 - Staging/production refuse to start with insecure settings (default secret, missing encryption key,
   non-secure cookies, console email).
 - Raw webcam video is never stored or uploaded: frames are processed in a Web Worker on the device, and the
-  CSP (`connect-src 'self'`) blocks any third-party connection. The schema has no place to put video.
+  CSP (`connect-src 'self'`) blocks any third-party connection; the worker additionally refuses cross-origin
+  requests (the face-tracking runtime's built-in usage logging is blocked). The schema has no place to put video.
+- Derived results are stored only after explicit consent, recorded with its policy version; withdrawing it in
+  Settings deletes the stored history. The server, not the browser, decides how a value is labelled.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.

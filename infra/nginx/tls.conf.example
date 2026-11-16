@@ -1,0 +1,31 @@
+# Example: terminate TLS directly in Nginx (instead of a cloud load balancer).
+# 1. Mount certificates into the web container, e.g.
+#      volumes: ["./certs:/etc/nginx/certs:ro"]
+#    and publish ports 80/443 (use the root-capable nginx image or a
+#    port-mapping, since the unprivileged image cannot bind < 1024).
+# 2. Merge these server blocks into default.conf (replacing `listen 8080`).
+# 3. Set COOKIE_SECURE=true and FRONTEND_URL/CORS_ORIGINS to https:// URLs.
+
+server {
+    listen 8080;
+    server_name app.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name app.example.com;
+
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_tickets off;
+
+    # Enable only once HTTPS works for every subdomain you serve.
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+
+    # ... same locations as default.conf ...
+}

@@ -1,0 +1,488 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CreditCard, Laptop, Lock, ShieldCheck, Trash2, UserRound } from 'lucide-react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+
+import { Alert } from '@/components/ui/Alert'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Card, CardBody, CardHeader } from '@/components/ui/Card'
+import { Dialog } from '@/components/ui/Dialog'
+import { PasswordField, SelectField, TextField } from '@/components/ui/Field'
+import { PasswordChecklist } from '@/components/ui/PasswordChecklist'
+import { PageLoader } from '@/components/ui/Spinner'
+import { ApiError, api, errorMessage } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
+import { cn } from '@/lib/cn'
+import { describeUserAgent, formatDate, formatDateTime, formatPrice } from '@/lib/format'
+import { isPasswordAcceptable } from '@/lib/password'
+import type { MessageResponse, SessionInfo, Subscription, User } from '@/types/api'
+
+const TABS = [
+  { id: 'profile', label: 'Profile', icon: UserRound },
+  { id: 'security', label: 'Security', icon: Lock },
+  { id: 'privacy', label: 'Privacy & data', icon: ShieldCheck },
+  { id: 'subscription', label: 'Subscription', icon: CreditCard },
+] as const
+type TabId = (typeof TABS)[number]['id']
+
+const LOCALES = [
+  { value: 'en', label: 'English' },
+  { value: 'fr', label: 'Français' },
+  { value: 'es', label: 'Español' },
+  { value: 'de', label: 'Deutsch' },
+  { value: 'pt', label: 'Português' },
+  { value: 'it', label: 'Italiano' },
+  { value: 'nl', label: 'Nederlands' },
+  { value: 'ar', label: 'العربية' },
+  { value: 'zh', label: '中文' },
+  { value: 'ja', label: '日本語' },
+]
+
+function timezones(): string[] {
+  try {
+    return Intl.supportedValuesOf('timeZone')
+  } catch {
+    return ['UTC']
+  }
+}
+
+// ------------------------------------------------------------------ profile
+
+function ProfileTab({ user }: { user: User }) {
+  const { setUser } = useAuth()
+  const zones = useMemo(() => {
+    const list = timezones()
+    return list.includes(user.timezone) ? list : [user.timezone, ...list]
+  }, [user.timezone])
+  const [fullName, setFullName] = useState(user.full_name)
+  const [locale, setLocale] = useState(user.locale)
+  const [timezone, setTimezone] = useState(user.timezone)
+  const save = useMutation({
+    mutationFn: () => api.patch<User>('/users/me', { full_name: fullName.trim(), locale, timezone }),
+    onSuccess: (updated) => setUser(updated),
+  })
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+  return (
+    <Card>
+      <CardHeader title="Profile" description="How you appear in the platform and how dates are grouped." />
+      <CardBody>
+        <form
+          className="max-w-xl space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save.mutate()
+          }}
+        >
+          {save.isSuccess && <Alert tone="success">Profile saved.</Alert>}
+          {save.isError && <Alert tone="danger">{errorMessage(save.error)}</Alert>}
+          <TextField label="Email" value={user.email} disabled hint="Contact support to change your email address." />
+          <TextField
+            label="Full name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            required
+            maxLength={200}
+            error={fullName.trim() ? undefined : 'Enter your name.'}
+          />
+          <SelectField label="Language" value={locale} onChange={(e) => setLocale(e.target.value)}>
+            {LOCALES.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="Timezone"
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+            hint={
+              browserZone && browserZone !== timezone ? (
+                <button type="button" className="text-cyan hover:underline" onClick={() => setTimezone(browserZone)}>
+                  Use this device&apos;s timezone ({browserZone})
+                </button>
+              ) : (
+                'Used to group your measurements by day.'
+              )
+            }
+          >
+            {zones.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+          </SelectField>
+          <Button type="submit" loading={save.isPending} disabled={!fullName.trim()}>
+            Save changes
+          </Button>
+        </form>
+      </CardBody>
+    </Card>
+  )
+}
+
+// ----------------------------------------------------------------- security
+
+function ChangePasswordCard() {
+  const checklistId = useId()
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [errors, setErrors] = useState<{ next?: string; confirm?: string }>({})
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: () =>
+      api.post<MessageResponse>('/auth/change-password', { current_password: current, new_password: next }),
+    onSuccess: () => {
+      setCurrent('')
+      setNext('')
+      setConfirm('')
+      void queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] })
+    },
+  })
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    const nextErrors: typeof errors = {}
+    if (!isPasswordAcceptable(next)) nextErrors.next = 'Choose a password that meets every requirement.'
+    if (confirm !== next) nextErrors.confirm = 'Passwords do not match.'
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length === 0) change.mutate()
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Change password" description="Changing your password signs out all other sessions." />
+      <CardBody>
+        <form onSubmit={onSubmit} noValidate className="max-w-xl space-y-5">
+          {change.isSuccess && <Alert tone="success">{change.data.message}</Alert>}
+          {change.isError && <Alert tone="danger">{errorMessage(change.error)}</Alert>}
+          <PasswordField
+            label="Current password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            required
+          />
+          <div className="space-y-2">
+            <PasswordField
+              label="New password"
+              autoComplete="new-password"
+              value={next}
+              onChange={(e) => setNext(e.target.value)}
+              error={errors.next}
+              aria-describedby={checklistId}
+              required
+            />
+            <PasswordChecklist password={next} id={checklistId} />
+          </div>
+          <PasswordField
+            label="Confirm new password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            error={errors.confirm}
+            required
+          />
+          <Button type="submit" loading={change.isPending} disabled={!current}>
+            Update password
+          </Button>
+        </form>
+      </CardBody>
+    </Card>
+  )
+}
+
+function SessionsCard() {
+  const queryClient = useQueryClient()
+  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: () => api.get<SessionInfo[]>('/auth/sessions') })
+  const revoke = useMutation({
+    mutationFn: (id: string) => api.delete(`/auth/sessions/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] }),
+  })
+
+  return (
+    <Card>
+      <CardHeader title="Active sessions" description="Devices currently signed in to your account." />
+      <CardBody>
+        {sessions.isPending ? (
+          <PageLoader />
+        ) : sessions.isError ? (
+          <Alert tone="danger">{errorMessage(sessions.error)}</Alert>
+        ) : (
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {sessions.data.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <Laptop className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                    {describeUserAgent(s.user_agent)}
+                    {s.current && <Badge tone="cyan">This device</Badge>}
+                  </p>
+                  <p className="text-xs text-muted">
+                    Last active {formatDateTime(s.last_used_at ?? s.created_at)}
+                    {s.ip_address && ` · network ${s.ip_address}`}
+                  </p>
+                </div>
+                {!s.current && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={revoke.isPending && revoke.variables === s.id}
+                    onClick={() => revoke.mutate(s.id)}
+                  >
+                    Sign out
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {revoke.isError && <Alert tone="danger" className="mt-3">{errorMessage(revoke.error)}</Alert>}
+      </CardBody>
+    </Card>
+  )
+}
+
+// ------------------------------------------------------------------ privacy
+
+function DeleteHistoryCard() {
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => api.delete<{ deleted: number }>('/measurements'),
+    onSuccess: () => {
+      setOpen(false)
+      void queryClient.invalidateQueries({ queryKey: ['measurements'] })
+    },
+  })
+  return (
+    <Card>
+      <CardHeader
+        title="Delete measurement history"
+        description="Permanently remove every measurement session, value and quality record stored for your account."
+      />
+      <CardBody className="space-y-3">
+        {remove.isSuccess && (
+          <Alert tone="success">
+            {remove.data.deleted === 0
+              ? 'There was no stored measurement history to delete.'
+              : `Deleted ${remove.data.deleted} measurement session${remove.data.deleted === 1 ? '' : 's'}.`}
+          </Alert>
+        )}
+        <Button variant="danger" onClick={() => setOpen(true)}>
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          Delete history
+        </Button>
+        <Dialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Delete all measurements?"
+          description="This permanently deletes your entire measurement history. It cannot be undone."
+        >
+          {remove.isError && <Alert tone="danger" className="mb-4">{errorMessage(remove.error)}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
+              Delete permanently
+            </Button>
+          </div>
+        </Dialog>
+      </CardBody>
+    </Card>
+  )
+}
+
+function DeleteAccountCard() {
+  const { clearSession } = useAuth()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const remove = useMutation({
+    mutationFn: () => api.delete('/users/me', { password }),
+    onSuccess: () => {
+      clearSession()
+      navigate('/', { replace: true })
+    },
+  })
+  const close = () => {
+    setOpen(false)
+    setPassword('')
+    remove.reset()
+  }
+  const lastAdmin = remove.error instanceof ApiError && remove.error.code === 'last_org_admin'
+
+  return (
+    <Card className="border-danger/30">
+      <CardHeader
+        title="Delete account"
+        description="Permanently erase your account and personal data. Organizations where you are the only member are deleted too."
+      />
+      <CardBody>
+        <Button variant="danger" onClick={() => setOpen(true)}>
+          Delete my account
+        </Button>
+        <Dialog
+          open={open}
+          onClose={close}
+          title="Delete your account?"
+          description="Your profile, measurements, sessions and consents will be permanently erased. Enter your password to confirm."
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (password) remove.mutate()
+            }}
+          >
+            {remove.isError && (
+              <Alert tone={lastAdmin ? 'warning' : 'danger'}>{errorMessage(remove.error)}</Alert>
+            )}
+            <PasswordField
+              label="Password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={close}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" loading={remove.isPending} disabled={!password}>
+                Delete account
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      </CardBody>
+    </Card>
+  )
+}
+
+function PrivacyTab() {
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader title="How your data is handled" />
+        <CardBody>
+          <ul className="space-y-2 text-sm text-muted">
+            <li>• Raw webcam video is never stored and, by default, never leaves your device.</li>
+            <li>• Derived measurements are stored only with your explicit consent.</li>
+            <li>• IP addresses in security logs are truncated before storage.</li>
+            <li>
+              • Read the full{' '}
+              <Link to="/legal/privacy" className="text-cyan hover:underline">
+                privacy policy
+              </Link>
+              .
+            </li>
+          </ul>
+        </CardBody>
+      </Card>
+      <DeleteHistoryCard />
+      <DeleteAccountCard />
+    </div>
+  )
+}
+
+// ------------------------------------------------------------- subscription
+
+function SubscriptionTab() {
+  const subscription = useQuery({
+    queryKey: ['subscription'],
+    queryFn: () => api.get<Subscription>('/subscriptions/me'),
+  })
+  if (subscription.isPending) return <PageLoader />
+  if (subscription.isError) return <Alert tone="danger">{errorMessage(subscription.error)}</Alert>
+  const { plan, scope, status, current_period_end, billing_enabled } = subscription.data
+  const price =
+    plan.price_monthly_cents === null
+      ? 'Custom pricing'
+      : plan.price_monthly_cents === 0
+        ? 'Free'
+        : `${formatPrice(plan.price_monthly_cents, plan.currency)} / month`
+
+  return (
+    <Card>
+      <CardHeader
+        title="Current plan"
+        description={scope === 'ORGANIZATION' ? 'Managed at organization level.' : 'Your personal plan.'}
+        actions={<Badge tone={status === 'ACTIVE' ? 'green' : 'warning'}>{status.replace('_', ' ').toLowerCase()}</Badge>}
+      />
+      <CardBody className="space-y-5">
+        <div>
+          <p className="font-display text-2xl font-semibold">{plan.name}</p>
+          <p className="text-muted">{price}</p>
+        </div>
+        <ul className="grid gap-2 text-sm sm:grid-cols-2">
+          {plan.features.map((f) => (
+            <li key={f} className="text-ink/90">
+              • {f}
+            </li>
+          ))}
+        </ul>
+        {current_period_end && <p className="text-sm text-muted">Renews {formatDate(current_period_end)}</p>}
+        {!billing_enabled && (
+          <Alert tone="info" title="Plan changes are not available yet">
+            Paid plans will open for purchase as their features are released. Compare plans on the{' '}
+            <Link to="/#pricing" className="text-cyan hover:underline">
+              pricing page
+            </Link>
+            .
+          </Alert>
+        )}
+      </CardBody>
+    </Card>
+  )
+}
+
+// --------------------------------------------------------------------- page
+
+export function SettingsPage() {
+  const { user } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const tab = (TABS.find((t) => t.id === params.get('tab'))?.id ?? 'profile') as TabId
+  if (!user) return null
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Settings</h1>
+        <p className="text-muted">Manage your profile, security, data and plan.</p>
+      </header>
+      <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1">
+        <ul className="flex min-w-max gap-1 border-b border-line">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => setParams({ tab: id }, { replace: true })}
+                aria-current={tab === id ? 'page' : undefined}
+                className={cn(
+                  '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
+                  tab === id ? 'border-cyan text-ink' : 'border-transparent text-muted hover:text-ink',
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {tab === 'profile' && <ProfileTab user={user} />}
+      {tab === 'security' && (
+        <div className="space-y-6">
+          <ChangePasswordCard />
+          <SessionsCard />
+        </div>
+      )}
+      {tab === 'privacy' && <PrivacyTab />}
+      {tab === 'subscription' && <SubscriptionTab />}
+    </div>
+  )
+}

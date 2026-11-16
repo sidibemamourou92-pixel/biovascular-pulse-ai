@@ -1,0 +1,57 @@
+"""Security audit logging."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import Request
+from sqlalchemy.orm import Session
+
+from app.core.rate_limit import client_ip
+from app.core.request_context import get_request_id
+from app.core.security import anonymize_ip
+from app.models.misc import AuditLog
+
+
+class AuditAction:
+    USER_REGISTERED = "user.registered"
+    LOGIN_SUCCEEDED = "auth.login_succeeded"
+    LOGIN_FAILED = "auth.login_failed"
+    LOGOUT = "auth.logout"
+    SESSION_REVOKED = "auth.session_revoked"
+    EMAIL_VERIFIED = "auth.email_verified"
+    PASSWORD_RESET_REQUESTED = "auth.password_reset_requested"
+    PASSWORD_RESET_COMPLETED = "auth.password_reset_completed"
+    PASSWORD_CHANGED = "auth.password_changed"
+    PROFILE_UPDATED = "user.profile_updated"
+    ACCOUNT_DELETED = "user.account_deleted"
+    MEASUREMENTS_DELETED = "measurements.deleted"
+    ORGANIZATION_CREATED = "organization.created"
+
+
+def record_audit(
+    db: Session,
+    action: str,
+    *,
+    request: Request | None = None,
+    actor_user_id: uuid.UUID | None = None,
+    organization_id: uuid.UUID | None = None,
+    resource_type: str | None = None,
+    resource_id: str | uuid.UUID | None = None,
+    details: dict[str, Any] | None = None,
+) -> AuditLog:
+    """Add an audit entry to the current unit of work (committed with it)."""
+    entry = AuditLog(
+        action=action,
+        actor_user_id=actor_user_id,
+        organization_id=organization_id,
+        resource_type=resource_type,
+        resource_id=str(resource_id) if resource_id is not None else None,
+        ip_address=anonymize_ip(client_ip(request)) if request else None,
+        user_agent=(request.headers.get("user-agent") or "")[:255] if request else None,
+        request_id=get_request_id(),
+        details=details or {},
+    )
+    db.add(entry)
+    return entry

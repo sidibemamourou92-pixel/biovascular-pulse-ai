@@ -1,0 +1,12 @@
+from fastapi import APIRouter
+
+from app.api.v1 import analysis, auth, billing, measurements, misc, organizations, users
+
+api_router = APIRouter()
+api_router.include_router(misc.router)
+api_router.include_router(auth.router)
+api_router.include_router(users.router)
+api_router.include_router(measurements.router)
+api_router.include_router(analysis.router)
+api_router.include_router(organizations.router)
+api_router.include_router(billing.router)

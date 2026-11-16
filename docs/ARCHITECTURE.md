@@ -1,0 +1,207 @@
+# Architecture
+
+## Overview
+
+```
+Browser (React SPA)
+  │  HTTPS
+  ▼
+Nginx (web container)  ── static SPA, CSP & security headers, /api rate limit
+  │  /api/*  (X-Forwarded-For/Proto, X-Request-ID)
+  ▼
+FastAPI (backend container, uvicorn workers)
+  ├── PostgreSQL 16   (system of record)
+  └── Redis 7         (shared rate-limit counters)
+```
+
+The browser talks to a single origin. In development the Vite dev server plays Nginx's role by proxying
+`/api`, so cookie behaviour is identical in both environments.
+
+## Backend layering
+
+| Layer | Responsibility |
+|---|---|
+| `app/api/v1/*` | HTTP concerns only: parse, authorize, call a service, commit, shape the response |
+| `app/api/deps.py` | DB session, authentication (`CurrentUser`, `CurrentAuth`), `require_roles(...)`, CSRF header check |
+| `app/services/*` | Domain logic; every query that touches user or tenant data is scoped here |
+| `app/models/*` | SQLAlchemy models; integrity rules live in the database as constraints |
+| `app/core/*` | Configuration, security primitives, errors, rate limiting, request context |
+
+Errors share one envelope: `{"error": {"code", "message", "details?"}, "request_id"}`.
+
+## Authentication
+
+1. `POST /auth/login` (or `/auth/register`) verifies credentials (Argon2id) and creates a `user_sessions`
+   row holding a SHA-256 hash of a random refresh token.
+2. The response body carries a 15-minute JWT access token (`sub`, `sid`, `role`, `aud`, `iss`); the refresh
+   token is set as an `HttpOnly; SameSite=Strict; Path=/api/v1/auth` cookie (`Secure` in production).
+3. The SPA keeps the access token **in memory only** and restores sessions on load with `POST /auth/refresh`.
+4. Every authenticated request checks that the session (`sid`) is still active, so logout, password changes
+   and remote session revocation take effect immediately.
+5. Refresh tokens rotate on every use. The previous token stays valid for 60 s (configurable) *without*
+   rotating again, so two tabs refreshing concurrently do not log the user out.
+6. Cookie-authenticated endpoints (`/auth/refresh`, `/auth/logout`) also require the `X-BVP-Client: web`
+   header — a CSRF defence in depth on top of `SameSite=Strict`.
+
+Email verification and password reset use single-use tokens stored as SHA-256 hashes with expiry;
+issuing a new token invalidates outstanding ones. Password reset revokes all sessions.
+
+**External identity providers (e.g. Supabase Auth).** `users.auth_provider` / `external_auth_id` and a
+nullable `hashed_password` are in place. Integrating an external provider means adding a verifier for its
+JWTs (JWKS or shared secret) next to `decode_access_token` and mapping `sub` to `external_auth_id`; this is
+not implemented yet.
+
+## Authorization and multi-tenancy
+
+- Roles: `SUPER_ADMIN`, `PERSONAL_USER`, `PROFESSIONAL`, `RESEARCHER`, `ENTERPRISE_ADMIN`, `ENTERPRISE_MEMBER`.
+  Self-registration can only create the four non-administrative account types; `SUPER_ADMIN` is created
+  with `python -m app.cli create-superadmin`.
+- Environments shown in the UI are derived from the role (`ROLE_ENVIRONMENTS`).
+- **Tenant boundary = `organizations.id`.** Organisation-scoped rows carry `organization_id`. All access goes
+  through `services/organizations.get_membership`, which requires an ACTIVE membership of the requesting user.
+  Non-members get `404` so tenant existence is never disclosed; members without the admin role get `403` on
+  admin endpoints.
+- Personal measurements are scoped by the data subject (`measurement_sessions.user_id`). Professional and
+  organisation access paths (phases 7–8) must add consent checks via `consent_records`
+  (`PROFESSIONAL_ACCESS`, `ORGANIZATION_AGGREGATE`) rather than reuse the personal helpers.
+- Tests: `backend/tests/test_tenant_isolation.py`.
+
+## Data model
+
+19 tables, UUID primary keys, `created_at`/`updated_at` timestamps, deterministic constraint names.
+
+| Domain | Tables |
+|---|---|
+| Identity | `users`, `user_sessions`, `auth_tokens` |
+| Tenancy | `organizations`, `departments`, `organization_members`, `api_keys` |
+| Professional / consent | `professional_profiles`, `participants`, `consent_records` |
+| Measurements | `measurement_sessions`, `physiological_measurements`, `signal_quality_records` |
+| Billing | `subscription_plans`, `subscriptions`, `payment_transactions` |
+| Other | `generated_reports`, `audit_logs`, `contact_requests` |
+
+Integrity rules enforced by the database:
+
+- `physiological_measurements`: a value with status `UNAVAILABLE` **must** be `NULL`, and any other status
+  **must** carry a value — the schema itself refuses invented numbers. `confidence ∈ [0, 1]`.
+  `signal_source` distinguishes `CAMERA_RPPG` from `ECG`, so camera PRV can never be stored as ECG HRV.
+- `participants`, `subscriptions`: exactly one owning scope (user **or** organisation).
+- `consent_records`, `measurement_sessions`: always have a data subject.
+- Enumerations are `VARCHAR + CHECK` (no PostgreSQL `ENUM` migrations needed to add values).
+
+Deletion policies: personal data cascades from `users`; `audit_logs.actor_user_id` is `SET NULL` so the
+security trail survives erasure without identifying the person; plans are `RESTRICT`.
+
+Encryption at rest: `participants.display_name`, `contact_email`, `notes` and
+`professional_profiles.license_number` use `EncryptedString` (Fernet, multi-key rotation). Disk-level
+encryption of the PostgreSQL volume is expected from the hosting platform.
+
+## Capture and face tracking (phase 3, implemented)
+
+```
+Camera (getUserMedia, 640×480 @ 30 fps, no audio)
+  └─ <video> (local only, mirrored with CSS)
+       └─ requestVideoFrameCallback → capture timestamp per camera frame
+            └─ createImageBitmap → transferred to the vision Web Worker (one frame in flight; others dropped)
+                 ├─ MediaPipe Face Landmarker (WASM; GPU or CPU delegate, chosen by benchmark)
+                 ├─ geometry: bounding box, face width, head pose, partial visibility
+                 ├─ skin ROIs: forehead + both cheeks (convex hulls of landmark sets)
+                 └─ ROI pixel statistics (mean R/G/B, luma, clipped/dark fractions) + frame luma
+            ◀─ FrameAnalysis (landmarks, ROIs, stats, timings) — the bitmap is closed in the worker
+  └─ CaptureController (state machine, `frontend/src/features/analysis/controller.ts`)
+       ├─ LiveQualityTracker → position / lighting / movement / frame-rate assessments (debounced) → readiness
+       ├─ overlay canvas (landmarks, ROIs) drawn per frame without React re-renders
+       └─ AcquisitionRecorder → per-frame validity → acquisition-quality verdict
+```
+
+| Module | Responsibility |
+|---|---|
+| `camera.ts` | Permission query, device list, `openCamera()` with typed errors and constraint fallback |
+| `frameSource.ts` | Per-camera-frame scheduling (`requestVideoFrameCallback`, rAF fallback), rate meters |
+| `engine/vision.worker.ts` | Face Landmarker, adaptive delegate, ROI statistics |
+| `engine/workerEngine.ts` | `VisionEngine` interface and the worker client |
+| `geometry.ts`, `pixelStats.ts` | Pure geometry and pixel statistics (unit-tested) |
+| `quality.ts` | Assessment rules and provisional thresholds (`QUALITY_THRESHOLDS`) |
+| `acquisition.ts` | Recording statistics and verdict (`RECORDING_RULES`) |
+| `controller.ts`, `useCapture.ts` | Session state machine; React binding with injectable dependencies |
+
+**Self-hosted runtime.** `scripts/prepare-vision-assets.mjs` copies the ES-module WASM runtime from
+`node_modules` and downloads the model once, pinned by SHA-256. Nginx serves `/vision/` with
+`application/wasm` and gzip. The CSP allows `'wasm-unsafe-eval'` (WebAssembly compilation only — JavaScript
+`eval` stays blocked) and `connect-src 'self'`, so the runtime cannot contact third parties.
+
+**Processing modes.** Acquisition, face tracking and ROI statistics always run on the device (`BROWSER`).
+From phase 4, pulse-signal extraction can run in the browser or — when a workspace enables `SERVER` mode —
+on the backend from *derived colour traces only*. Raw frames never leave the device in either mode.
+
+**Limits of this phase.** Head pose is estimated from 3D landmarks and is approximate (used only for
+"face the camera" guidance). Quality thresholds are provisional and will be calibrated in phase 5.
+
+## Pulse-signal extraction (phase 4, implemented)
+
+```
+per frame (worker)        skin-filtered mean RGB of forehead + cheeks, background RGB, face centre/width
+        │                  (landmarks inferred every frame or every Nth frame, depending on device speed)
+        ▼
+traces (main thread)      TraceBuffer: 30 s live window + whole recording; derived numbers only, in memory
+        ▼
+pipeline (signal/)        split on tracking gaps > 250 ms → resample to 30 Hz → motion mask (head speed,
+                          luma jumps) → illumination compensation (GREEN, ICA) → GREEN | CHROM | POS | ICA
+                          → zero-phase Butterworth 0.7–4 Hz → orient (peaks = blood volume) → z-score
+        ▼
+UI                        live waveform (last 10 s, every 500 ms) · recorded signals · CSV export
+```
+
+| Browser (`frontend/src/features/analysis/signal/`) | Server (`backend/app/signal/`) |
+|---|---|
+| `filters.ts` — Butterworth design (bilinear, pre-warped) + `sosfiltfilt` | `filters.py` — SciPy `butter`/`sosfiltfilt` |
+| `preprocessing.ts` — segments, resampling, smoothness-priors detrend (banded Cholesky), compensation | `preprocessing.py` — same, `solveh_banded` |
+| `motion.ts` | `motion.py` |
+| `algorithms.ts` — GREEN, CHROM, POS, ICA (FastICA, ZCA whitening, identity init) | `algorithms/*.py` — one module per algorithm |
+| `pipeline.ts` | `pipeline.py` |
+
+**Cross-validation.** `backend/scripts/generate_signal_fixtures.py` (`make fixtures`) runs every stage of the
+Python engine on synthetic data with jitter, a tracking gap, light flicker and a shadow, and writes
+`signal/__fixtures__/reference.json`; the frontend suite requires agreement to 1e-12 (1e-8 for iterative ICA).
+SciPy is the gold standard for filter design; the in-house FastICA is checked against scikit-learn.
+
+**Algorithm notes.** POS: overlap-add normalised by window count (documented deviation, so edges share the
+interior scale). CHROM: periodic Hann, 50 % overlap; the first/last half-windows are not valid and are cropped.
+ICA: component with the most prominent in-band periodogram peak; channels with no relative variation are
+treated as empty so round-off residue can never become a signal. Every algorithm validates inputs (shape,
+finite, duration, positive means) and outputs (finite, length); a failing algorithm is reported per
+algorithm without failing the others.
+
+**Processing modes.** `BROWSER` (default) computes everything on the device. The reference engine is exposed
+as `POST /api/v1/analysis/rppg`: authenticated, rate-limited, requires `consent: true`, accepts derived
+per-frame values only (schema has no field for images), at most 7,200 samples / 120 s, processes in memory and
+stores nothing — only an audit event (`analysis.rppg_processed`, sample count, algorithms, `stored: false`).
+
+**Limits of this phase.** Outputs are waveforms in arbitrary units; no heart rate or signal quality is derived
+yet. Validation so far uses synthetic traces and synthetic videos only; validation against reference
+recordings with contact-PPG ground truth is phase 5 work.
+
+## Physiological values (planned — phases 5–6)
+
+- Heart rate from artifact-free windows; SNR and confidence; insufficient quality ends the session as `FAILED`
+  with a `failure_reason` and no values.
+- Values carry `value_status` (`MEASURED` / `ESTIMATED` / `EXPERIMENTAL` / `UNAVAILABLE`), `confidence`,
+  `algorithm` and `algorithm_version` for reproducibility; `measurement_sessions.processing_mode` records
+  `BROWSER` vs `SERVER`.
+
+## Security controls
+
+| Control | Where |
+|---|---|
+| Security headers, CSP (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`), `Permissions-Policy: camera=(self)` | `infra/nginx/snippets/security-headers.conf`, API middleware |
+| Rate limiting | Nginx (`/api/` burst), app-level per-IP and per-account (`app/core/rate_limit.py`, Redis in Compose) |
+| Audit log | `app/services/audit.py` — auth events, profile changes, deletions; IPs truncated (/24, /48) |
+| Input validation | Pydantic schemas; uniform 422 envelope with per-field details |
+| Secure configuration | `Settings._validate_secure_configuration` blocks insecure staging/production start-up |
+| Containers | Non-root backend user, unprivileged Nginx image, DB bound to localhost |
+
+## Open items
+
+- Billing provider integration and webhooks (`app/services/billing.PaymentProvider` defines the contract).
+- Data-retention job honouring plan `history_days` and `users.measurement_retention_days`.
+- Data export (GDPR art. 15/20) endpoint.
+- External identity provider support (see Authentication).

@@ -11,17 +11,19 @@ environments.
 
 ## Status
 
-Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–6 are complete:**
+Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–7 are complete:**
 the SaaS foundation, in-browser webcam acquisition with face tracking, pulse-waveform extraction (GREEN,
 CHROM, POS, ICA), **heart-rate estimation with signal-quality assessment** — reported as *Estimated* with a
 confidence, or as an explicit failure with no value — and **experimental pulse-rate variability (PRV) and
-breathing rate**, each reported only when its own quality gates pass. No value has yet been validated against
-a reference device; camera PRV is never presented as ECG-derived HRV.
+breathing rate**, each reported only when its own quality gates pass — plus a **professional workspace**
+(participants who give and withdraw their own consent through a private link) and a **research workspace**
+(local re-analysis with adjustable parameters). No value has yet been validated against a reference device;
+camera PRV is never presented as ECG-derived HRV.
 
 | Area | State |
 |---|---|
 | Architecture, Docker, Nginx, CI | ✅ Done |
-| Database schema (19 tables) + Alembic migrations | ✅ Done |
+| Database schema (20 tables) + Alembic migrations | ✅ Done |
 | Authentication: register, login, logout, refresh rotation, email verification, password reset/change, session management | ✅ Done |
 | Role-based access control (6 roles) and multi-tenant isolation | ✅ Done (tested) |
 | Landing page (13 sections), legal pages (drafts) | ✅ Done |
@@ -32,7 +34,9 @@ a reference device; camera PRV is never presented as ECG-derived HRV.
 | rPPG signal extraction: GREEN / CHROM / POS / ICA in the browser and in a Python reference engine (cross-validated to ~1e-14), live waveform, motion-artifact flags, CSV export, consented server reference check | ✅ Phase 4 (Preview · experimental) |
 | Heart rate per algorithm (windowed spectral estimate, blind SNR, beat cross-check, confidence, explicit failure), live estimate, per-window chart, consented saving, consent management, dashboard history | ✅ Phase 5 (Preview · values *Estimated*) |
 | PRV (mean IBI, SDNN, RMSSD, pNN50) with beat-timing-noise gate and noise floor; breathing rate from pulse amplitude and interval modulation (both must agree and exceed timing noise); interval chart, beats CSV, consented saving | ✅ Phase 6 (*Experimental*) |
-| Professional, research, enterprise workspaces, reports, billing | ⏳ Phases 7–9 |
+| Professional workspace: participants (pseudonymous codes, encrypted identifiers), private consent links (participant gives / withdraws consent; withdrawal deletes their data), measuring participants, history, session comparison, CSV export, printable reports | ✅ Phase 7 (Preview) |
+| Research workspace: re-analysis of the last recording or an imported samples file in the browser, adjustable parameters, colour traces, waveforms and spectra per algorithm, comparison table, exports | ✅ Phase 7 (Preview) |
+| Enterprise workspace, branded PDF reports, billing | ⏳ Phases 8–9 |
 
 ## Tech stack
 
@@ -107,7 +111,7 @@ make test        # backend (pytest, PostgreSQL) + frontend (Vitest)
 make lint        # ruff + eslint + tsc
 ```
 
-- **Backend (257 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
+- **Backend (270 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
   measurement scoping, database integrity constraints (an `UNAVAILABLE` value cannot carry a number),
   encryption at rest, migration integrity; the signal engine (filters vs. SciPy, detrending, resampling,
   illumination compensation, motion detection, each algorithm's validation and recovery of synthetic pulses
@@ -118,14 +122,19 @@ make lint        # ruff + eslint + tsc
   estimate robust to breathing sidebands) and breathing rate (recovery 9–24 /min, no value without breathing,
   modulation size vs. timing noise), a check that the shared cross-validation fixtures still match the
   engine, the `/analysis/rppg` endpoint, measurement saving (consent, server-decided status — PRV and
-  breathing always *Experimental* — rejected fields, plan limit, privacy) and consent withdrawal.
+  breathing always *Experimental* — rejected fields, plan limit, privacy), consent withdrawal, and the
+  professional workspace (role guard, ownership, encryption at rest, no data or saving without the
+  participant's consent, full consent-link lifecycle incl. expiry, replacement and withdrawal-deletes-data,
+  export, deletion).
   Tests require PostgreSQL at `TEST_DATABASE_URL` (default `…/biovascular_test`, created automatically by
   the Compose database). **The test database is wiped on every run.**
-- **Frontend (196 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
+- **Frontend (220 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
   page, pricing, contact form, dashboard states; camera errors and permission handling, landmark geometry,
   skin-region pixel statistics, quality rules (poor lighting, movement, low FPS, partial / no / multiple
   faces), acquisition verdicts, the capture state machine, live and recorded heart rate, PRV and breathing
-  card, saving with consent, consent withdrawal, the worker's third-party request guard; and
+  card, saving with consent, consent withdrawal, the worker's third-party request guard, the professional
+  workspace and consent page (token never in a URL path), saving to a participant record, the research
+  workspace (samples-file round trip, parameter validation, no network use); and
   **cross-validation of the browser signal, heart-rate, PRV and breathing library against the Python/SciPy
   engine** on shared fixtures (`make fixtures` regenerates them). Calibrations are reproducible with
   `backend/scripts/calibrate_snr_threshold.py` and `backend/scripts/validate_prv_respiration.py`.
@@ -137,7 +146,7 @@ Any physiological values in tests are synthetic fixtures for software testing on
 ```
 backend/            FastAPI application
   app/core/         config, security, rate limiting, errors, request context
-  app/models/       SQLAlchemy models (19 tables)
+  app/models/       SQLAlchemy models (20 tables)
   app/schemas/      Pydantic request/response models
   app/services/     domain logic (auth, users, measurements, organizations, billing, email, audit)
   app/signal/       rPPG reference engine (filters, preprocessing, motion, algorithms/, pipeline)
@@ -168,5 +177,8 @@ docs/               architecture, design system, roadmap
   requests (the face-tracking runtime's built-in usage logging is blocked). The schema has no place to put video.
 - Derived results are stored only after explicit consent, recorded with its policy version; withdrawing it in
   Settings deletes the stored history. The server, not the browser, decides how a value is labelled.
+- Participants consent for themselves through a private link whose token lives in the URL fragment and request
+  bodies only (never in a URL path, so never in server or proxy logs; stored as a SHA-256 hash). Professionals
+  see a participant's data only while that consent is active; withdrawal deletes it.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.

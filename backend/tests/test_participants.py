@@ -198,6 +198,7 @@ def test_export_csv_contains_derived_values_only(client, pro, db):
     assert "Not a medical device" in body and "Jane" not in body
     header = next(line for line in body.splitlines() if line.startswith("session_id"))
     assert "heart_rate_bpm" in header and "prv_rmssd_ms" in header and "respiratory_rate_per_min" in header
+    assert header.split(",").count("respiratory_rate_status") == 1 and "_per_status" not in header
     assert "71.9" in body
     assert "participant.data_exported" in db.scalars(select(AuditLog.action)).all()
 

@@ -78,7 +78,7 @@ class RespirationConfig:
     min_concentration: float = 0.5
     min_depth_to_noise: float = 1.5
     max_disagreement_per_min: float = 4.0
-    min_duration_s: float = 30.0
+    min_duration_s: float = 25.0
     min_beats: int = 20
 
 

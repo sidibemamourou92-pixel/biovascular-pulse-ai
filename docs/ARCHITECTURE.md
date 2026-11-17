@@ -68,7 +68,7 @@ not implemented yet.
 
 ## Data model
 
-19 tables, UUID primary keys, `created_at`/`updated_at` timestamps, deterministic constraint names.
+20 tables, UUID primary keys, `created_at`/`updated_at` timestamps, deterministic constraint names.
 
 | Domain | Tables |
 |---|---|
@@ -276,6 +276,45 @@ large. Frequency-domain PRV (LF/HF) needs minutes of data and is not computed. N
 `EXPERIMENTAL`, or `UNAVAILABLE` with a NULL value and the reason in `details`; it rejects PRV or breathing
 values when the heart-rate estimate failed. Individual beat times are not stored.
 
+## Professional workspace (phase 7, implemented)
+
+Role `PROFESSIONAL`. Participants are owned by one professional (`participants.owner_user_id`), identified by a
+pseudonymous code (generated `P-XXXXX` or chosen); name, email and notes are optional and Fernet-encrypted.
+
+```
+professional ── POST /participants ──▶ participant + invitation link  https://…/consent#<token>
+                                                     │ (shown once; only SHA-256(token) stored)
+participant (no account) ── /consent page ── POST /consent/view|accept|withdraw {token}
+   accept   → consent_records(PROFESSIONAL_ACCESS, participant, granted_to = professional, policy version,
+              statements shown) · participant ACTIVE
+   withdraw → consent withdrawn · participant's measurement sessions deleted · link revoked · WITHDRAWN
+professional ── POST /measurements {participant_id} ── allowed only with that active consent
+             ── GET /participants/{id}/sessions | /sessions/{sid} | /export.csv ── same condition (else 403)
+```
+
+* **Token handling.** The token is in the URL fragment, which browsers never send to servers, and goes to the
+  API only in JSON bodies — never in a URL path, so it cannot appear in Uvicorn or Nginx access logs (verified
+  end to end: 0 occurrences in backend and Nginx logs). Links accept consent for 14 days; after acceptance
+  the same link reviews or withdraws it. A new link replaces the previous one; while consent is active the
+  new link cannot create a second consent.
+* **Sessions for participants** are stored with `context = PROFESSIONAL`, `user_id = NULL`,
+  `participant_id`, `conducted_by_id = professional`; they never appear in the professional's own history.
+  The professional's own storage consent is not involved: the participant's consent is the legal basis.
+* **Audit:** participant created/updated/deleted/invited, consent granted/withdrawn (by the participant),
+  data exported.
+* **UI:** participant list and detail (consent state, link replacement, notes, sessions, heart-rate trend,
+  two-session comparison, CSV export), printable report (light print palette; name excluded by default),
+  "Measuring for" selector in live analysis (participants with active consent only).
+
+## Research workspace (phase 7, implemented)
+
+Role `RESEARCHER`; entirely client-side (`features/research`). Input is the last recording of the tab (kept in
+memory, lost on reload) or a "Raw colour samples (CSV)" export parsed in the browser. Parameters (band, filter
+order, heart-rate window, window SNR threshold, PRV timing-noise limit, breathing depth ratio) are validated
+against ranges; the defaults are the live-analysis settings and anything else is badged *Exploratory*.
+Output: per-algorithm comparison, colour traces, waveforms with motion shading and power spectra as single-
+series small multiples, and exports (signals, windows, beats, parameters JSON). No request is made to the API.
+
 ## Security controls
 
 | Control | Where |
@@ -288,6 +327,8 @@ values when the heart-rate estimate failed. Individual beat times are not stored
 | Containers | Non-root backend user, unprivileged Nginx image, DB bound to localhost |
 
 ## Open items
+
+- Research participants (RESEARCH_USE consent, studies) and organisation-owned participants.
 
 - Validation of heart rate against reference datasets with contact-PPG/ECG ground truth (see roadmap).
 

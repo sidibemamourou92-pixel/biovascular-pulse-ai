@@ -51,7 +51,7 @@ export const DEFAULT_RESPIRATION_CONFIG: RespirationConfig = {
   minConcentration: 0.5,
   minDepthToNoise: 1.5,
   maxDisagreementPerMin: 4,
-  minDurationS: 30,
+  minDurationS: 25,
   minBeats: 20,
 }
 

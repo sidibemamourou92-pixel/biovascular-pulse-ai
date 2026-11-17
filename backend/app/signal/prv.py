@@ -96,7 +96,8 @@ class PrvConfig:
     local_window: int = 7
     max_deviation_ratio: float = 0.2
     min_source_fps: float = 25.0
-    min_duration_s: float = 30.0
+    # A 30 s acquisition yields ~29.9 s of signal; ultra-short RMSSD from ~20-30 s is common practice.
+    min_duration_s: float = 25.0
     # About one minute (a 60 s acquisition minus edge cropping).
     min_duration_sdnn_s: float = 58.0
     max_artifact_fraction: float = 0.2

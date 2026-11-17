@@ -175,7 +175,7 @@ export function AppShell() {
   }
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] print:block">
       {/* The column spans the full page height; only its content is sticky. */}
       <aside className="hidden border-r border-line bg-surface lg:block print:hidden">
         <div className="sticky top-0 h-dvh">

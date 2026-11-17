@@ -8,8 +8,8 @@
 | 4 | rPPG signal extraction (skin ROI, RGB traces, normalisation, GREEN/CHROM/POS/ICA modules with tests) | ✅ Complete (Preview · experimental) |
 | 5 | Heart rate and signal quality (spectral estimate, peak detection, confidence, explicit failure) | ✅ Complete (Preview · values *Estimated*) |
 | 6 | PRV (experimental) and respiratory estimate (experimental) | ✅ Complete (*Experimental*) |
-| 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | Next |
-| 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | Planned |
+| 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | ✅ Complete (Preview) |
+| 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | Next |
 | 9 | Subscriptions & billing provider, PDF reports, administration | Planned |
 | 10 | Security hardening, retention jobs, data export, load testing, deployment | Planned |
 
@@ -83,7 +83,32 @@
   slow oscillations and periodic interference read as breathing; intervals only checked for motion at their
   two beats.
 
-## Phase 7 entry notes
+## Phase 7 outcome
+
+- **Professional workspace:** participants with pseudonymous codes and encrypted identifiers; private consent
+  links (participant gives and withdraws consent without an account; withdrawal deletes their measurements);
+  measuring participants from live analysis only with active consent; participant history, heart-rate trend,
+  two-session comparison, CSV export, printable report.
+- **Research workspace:** in-browser re-analysis of the last recording or an imported samples file with
+  adjustable, validated parameters; comparison table, colour traces, waveforms, spectra; exports.
+- **Verified** in Chromium in development and behind Nginx with the production CSP: complete consent
+  lifecycle across two browser profiles, two 30 s sessions saved to a participant (72 bpm, PRV and breathing
+  present), comparison, report (screen and print), CSV, withdrawal → data deleted and access refused; the
+  consent token never appeared in backend or Nginx logs; research workspace made no API requests.
+- **Found and fixed:** the dialog re-ran its focus logic on every render (typing jumped back to the first
+  field); a nested component on the consent page remounted on each render; the print layout kept the hidden
+  sidebar's grid column; CSV status column naming; PRV and breathing could never be reported for 30 s
+  recordings (~29.9 s of signal vs. a 30 s minimum → minimum now 25 s).
+
+## Phase 8 entry notes
+
+- Enterprise: departments, member invitations, roles; aggregated and anonymised statistics only (minimum group
+  size, no individual results without the member's own consent), API keys with scopes and rate limits.
+- Organisation-owned participants and research participants (RESEARCH_USE consent) reuse the consent-link
+  mechanism.
+- Validation against reference datasets remains the main scientific open item.
+
+## Phase 7 entry notes (historical)
 
 - Professional workspace: participants (pseudonymous codes, encrypted identifiers already modelled),
   invitations, PROFESSIONAL_ACCESS consent records, sessions conducted for a participant, reports.

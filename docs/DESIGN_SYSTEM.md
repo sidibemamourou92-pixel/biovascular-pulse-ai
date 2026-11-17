@@ -80,6 +80,19 @@ return), `EmptyState`, `Spinner`, `PasswordChecklist`, and the status badges bel
 - Breathing shows the rate only when both indicators agree; otherwise the reason, what each indicator found
   (“no peak in range”, “too small compared with beat-timing noise”) and guidance.
 
+### Professional and research workspaces
+
+- Consent state is always icon + label (*Consent active*, *Awaiting consent*, *Invitation expired*,
+  *Consent withdrawn*); data areas say plainly when they are not accessible without consent.
+- The consent page lists exactly what the participant agrees to (the same statements are stored with the
+  consent record) and requires an explicit tick before the button is enabled; withdrawal is confirmed in a
+  dialog that states the data will be deleted.
+- Reports print with a light, ink-friendly palette (CSS variables overridden under `@media print`, AA
+  contrast), without app chrome, and without the participant's name unless explicitly included.
+- Research charts are single-series small multiples (one per channel / algorithm) rather than multi-series
+  charts, so no categorical palette is needed; dense series are thinned for display and exported in full.
+  Non-default parameters are badged *Exploratory*.
+
 ## Honesty rules for UI copy
 
 - Never show a physiological number that was not measured; illustrations are labelled "Illustration".

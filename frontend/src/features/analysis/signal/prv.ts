@@ -68,7 +68,7 @@ export const DEFAULT_PRV_CONFIG: PrvConfig = {
   localWindow: 7,
   maxDeviationRatio: 0.2,
   minSourceFps: 25,
-  minDurationS: 30,
+  minDurationS: 25,
   minDurationSdnnS: 58,
   maxArtifactFraction: 0.2,
   minIntervals: 25,

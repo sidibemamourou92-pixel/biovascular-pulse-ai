@@ -141,12 +141,12 @@ def read_session(
 
 
 EXPORT_METRICS = [
-    (MetricType.HEART_RATE, "heart_rate_bpm"),
-    (MetricType.PRV_MEAN_IBI, "prv_mean_ibi_ms"),
-    (MetricType.PRV_SDNN, "prv_sdnn_ms"),
-    (MetricType.PRV_RMSSD, "prv_rmssd_ms"),
-    (MetricType.PRV_PNN50, "prv_pnn50_pct"),
-    (MetricType.RESPIRATORY_RATE, "respiratory_rate_per_min"),
+    (MetricType.HEART_RATE, "heart_rate_bpm", "heart_rate_status"),
+    (MetricType.PRV_MEAN_IBI, "prv_mean_ibi_ms", "prv_mean_ibi_status"),
+    (MetricType.PRV_SDNN, "prv_sdnn_ms", "prv_sdnn_status"),
+    (MetricType.PRV_RMSSD, "prv_rmssd_ms", "prv_rmssd_status"),
+    (MetricType.PRV_PNN50, "prv_pnn50_pct", "prv_pnn50_status"),
+    (MetricType.RESPIRATORY_RATE, "respiratory_rate_per_min", "respiratory_rate_status"),
 ]
 
 
@@ -165,8 +165,8 @@ def export_sessions(participant_id: uuid.UUID, request: Request, db: DbSession, 
     out.write("# Not a medical device.\n")
     writer = csv.writer(out)
     header = ["session_id", "started_at", "duration_s", "status", "failure_reason", "algorithm", "algorithm_version"]
-    for _, name in EXPORT_METRICS:
-        header += [name, f"{name.rsplit('_', 1)[0]}_status"]
+    for _, name, status_name in EXPORT_METRICS:
+        header += [name, status_name]
     header += ["heart_rate_confidence", "quality_class"]
     writer.writerow(header)
     for s in reversed(rows):
@@ -181,7 +181,7 @@ def export_sessions(participant_id: uuid.UUID, request: Request, db: DbSession, 
             s.algorithm,
             s.algorithm_version,
         ]
-        for metric, _ in EXPORT_METRICS:
+        for metric, _, _ in EXPORT_METRICS:
             m = values.get(metric)
             row += [m.value if m and m.value is not None else "", m.value_status.value if m else ""]
         hr = values.get(MetricType.HEART_RATE)

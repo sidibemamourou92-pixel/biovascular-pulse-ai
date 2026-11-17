@@ -118,3 +118,25 @@ def test_encrypted_fields_are_ciphertext_at_rest(db, client):
     assert "Jane" not in raw
     db.expire(participant)
     assert participant.display_name == "Jane Example"
+
+
+def test_access_log_drops_query_strings():
+    """A secret put in a URL by mistake (e.g. ?api_key=) is never written to the access log."""
+    import logging
+
+    from app.core.logging import QueryStringRedactionFilter
+
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:5000", "GET", "/api/v1/org-api/statistics?api_key=bvp_abc_secret", "1.1", 401),
+        None,
+    )
+    assert QueryStringRedactionFilter().filter(record) is True
+    message = record.getMessage()
+    assert "secret" not in message
+    assert "/api/v1/org-api/statistics?[redacted]" in message
+    assert any(isinstance(f, QueryStringRedactionFilter) for f in logging.getLogger("uvicorn.access").filters)

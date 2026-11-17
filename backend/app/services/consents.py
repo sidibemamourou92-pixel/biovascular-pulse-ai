@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ValidationFailedError
 from app.models.enums import ConsentType
+from app.models.organization import Organization
 from app.models.professional import ConsentRecord
 from app.schemas.measurement import ConsentOut
 from app.services.audit import AuditAction, record_audit
@@ -25,7 +26,7 @@ from app.services.audit import AuditAction, record_audit
 USER_MANAGED = (ConsentType.CLOUD_MEASUREMENT_STORAGE,)
 
 
-def to_out(record: ConsentRecord) -> ConsentOut:
+def to_out(record: ConsentRecord, organization_name: str | None = None) -> ConsentOut:
     return ConsentOut(
         id=record.id,
         consent_type=record.consent_type,
@@ -33,16 +34,19 @@ def to_out(record: ConsentRecord) -> ConsentOut:
         granted_at=record.granted_at,
         withdrawn_at=record.withdrawn_at,
         active=record.withdrawn_at is None,
+        organization_id=record.organization_id,
+        organization_name=organization_name,
     )
 
 
 def list_consents(db: Session, user_id: uuid.UUID) -> list[ConsentOut]:
-    rows = db.scalars(
-        select(ConsentRecord)
+    rows = db.execute(
+        select(ConsentRecord, Organization.name)
+        .outerjoin(Organization, Organization.id == ConsentRecord.organization_id)
         .where(ConsentRecord.user_id == user_id, ConsentRecord.participant_id.is_(None))
         .order_by(ConsentRecord.granted_at.desc(), ConsentRecord.created_at.desc())
     ).all()
-    return [to_out(r) for r in rows]
+    return [to_out(r, org_name) for r, org_name in rows]
 
 
 def active_consent(db: Session, user_id: uuid.UUID, consent_type: ConsentType) -> ConsentRecord | None:

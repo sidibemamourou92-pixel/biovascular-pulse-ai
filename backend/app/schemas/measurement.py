@@ -280,6 +280,9 @@ class ConsentOut(ApiModel):
     granted_at: datetime
     withdrawn_at: datetime | None
     active: bool
+    # For consents given to an organisation (contribution to its anonymised statistics).
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
 
 
 class ConsentWithdrawOut(ApiModel):

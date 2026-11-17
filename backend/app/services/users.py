@@ -5,11 +5,19 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import ConflictError
-from app.models.enums import OrgMemberRole, OrgMemberStatus
+from app.models.enums import OrganizationType, OrgMemberRole, OrgMemberStatus
 from app.models.organization import Organization, OrganizationMember
 from app.models.user import User
-from app.schemas.user import ROLE_ENVIRONMENTS, MembershipOut, ProfessionalProfileOut, UserOut
+from app.schemas.user import ROLE_ENVIRONMENTS, Environment, MembershipOut, ProfessionalProfileOut, UserOut
 from app.services.audit import AuditAction, record_audit
+
+
+def _environments(user: User, organizations: list[Organization]) -> list[Environment]:
+    """Role environments, plus ENTERPRISE for anyone who joined an enterprise organisation by invitation."""
+    environments = list(ROLE_ENVIRONMENTS[user.role])
+    if "ENTERPRISE" not in environments and any(o.type == OrganizationType.ENTERPRISE for o in organizations):
+        environments.append("ENTERPRISE")
+    return environments
 
 
 def build_user_out(db: Session, user: User) -> UserOut:
@@ -33,7 +41,7 @@ def build_user_out(db: Session, user: User) -> UserOut:
         locale=user.locale,
         timezone=user.timezone,
         created_at=user.created_at,
-        environments=ROLE_ENVIRONMENTS[user.role],
+        environments=_environments(user, [org for _, org in rows]),
         memberships=[
             MembershipOut(
                 organization_id=org.id,

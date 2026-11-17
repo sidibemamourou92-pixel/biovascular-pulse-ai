@@ -4,7 +4,7 @@ from app.db.base import Base
 from app.models.billing import PaymentTransaction, Subscription, SubscriptionPlan
 from app.models.measurement import MeasurementSession, PhysiologicalMeasurement, SignalQualityRecord
 from app.models.misc import AuditLog, ContactRequest, GeneratedReport
-from app.models.organization import ApiKey, Department, Organization, OrganizationMember
+from app.models.organization import ApiKey, Department, Organization, OrganizationInvitation, OrganizationMember
 from app.models.professional import ConsentRecord, Participant, ParticipantInvitation, ProfessionalProfile
 from app.models.user import AuthToken, User, UserSession
 
@@ -19,6 +19,7 @@ __all__ = [
     "GeneratedReport",
     "MeasurementSession",
     "Organization",
+    "OrganizationInvitation",
     "OrganizationMember",
     "Participant",
     "ParticipantInvitation",

@@ -36,6 +36,17 @@ class AuditAction:
     PARTICIPANT_INVITED = "participant.invited"
     PARTICIPANT_DATA_EXPORTED = "participant.data_exported"
     ORGANIZATION_CREATED = "organization.created"
+    ORG_INVITATION_CREATED = "organization.invitation_created"
+    ORG_INVITATION_REVOKED = "organization.invitation_revoked"
+    ORG_MEMBER_JOINED = "organization.member_joined"
+    ORG_MEMBER_UPDATED = "organization.member_updated"
+    ORG_MEMBER_REMOVED = "organization.member_removed"
+    ORG_MEMBER_LEFT = "organization.member_left"
+    ORG_DEPARTMENT_CREATED = "organization.department_created"
+    ORG_DEPARTMENT_UPDATED = "organization.department_updated"
+    ORG_DEPARTMENT_DELETED = "organization.department_deleted"
+    ORG_API_KEY_CREATED = "organization.api_key_created"
+    ORG_API_KEY_REVOKED = "organization.api_key_revoked"
 
 
 def record_audit(

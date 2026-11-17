@@ -71,7 +71,11 @@ def create_measurement(data: MeasurementCreate, user: CurrentUser, request: Requ
         actor_user_id=user.id,
         resource_type="measurement_session",
         resource_id=detail.id,
-        details={"status": detail.status.value, "algorithm": detail.algorithm},
+        details={
+            "status": detail.status.value,
+            "algorithm": detail.algorithm,
+            "context": detail.context.value,
+        },
     )
     db.commit()
     return detail

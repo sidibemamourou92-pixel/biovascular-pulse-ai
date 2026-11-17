@@ -26,6 +26,7 @@ from app.models.enums import (
     QualityClass,
     SessionStatus,
     SignalSource,
+    UserRole,
     ValueStatus,
 )
 from app.models.measurement import MeasurementSession, PhysiologicalMeasurement, SignalQualityRecord
@@ -40,7 +41,7 @@ from app.schemas.measurement import (
     SessionSummaryOut,
     SignalQualityOut,
 )
-from app.services import consents
+from app.services import consents, participants
 
 MAX_SUMMARY_SESSIONS = 5000
 
@@ -229,16 +230,27 @@ def window_quality_class(w: QualityWindowIn) -> QualityClass:
 
 
 def sessions_this_month(db: Session, user_id: uuid.UUID) -> int:
+    """Sessions saved this month by the user — their own and those conducted for participants."""
     now = datetime.now(UTC)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    stmt = _scoped(user_id, month_start, None)
+    stmt = select(MeasurementSession).where(
+        (MeasurementSession.user_id == user_id) | (MeasurementSession.conducted_by_id == user_id),
+        MeasurementSession.started_at >= month_start,
+    )
     return db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
 
 def create_session(
     db: Session, user: User, data: MeasurementCreate, *, monthly_limit: int | None, request: Request | None
 ) -> SessionDetailOut:
-    if consents.active_consent(db, user.id, ConsentType.CLOUD_MEASUREMENT_STORAGE) is None:
+    participant = None
+    if data.participant_id is not None:
+        # A session for a participant: the legal basis is the participant's own active
+        # PROFESSIONAL_ACCESS consent granted to this professional, not the professional's consent.
+        if user.role != UserRole.PROFESSIONAL:
+            raise ForbiddenError("Only professional accounts can measure participants.", code="not_a_professional")
+        participant = participants.participant_for_measurement(db, user, data.participant_id)
+    elif consents.active_consent(db, user.id, ConsentType.CLOUD_MEASUREMENT_STORAGE) is None:
         if not data.consent:
             raise ForbiddenError(
                 "Your consent is required before derived measurements can be stored.", code="consent_required"
@@ -259,8 +271,9 @@ def create_session(
     ok = hr.status == "ok"
     quality = session_quality_class(hr.status, hr.confidence, hr.failure_reason)
     session = MeasurementSession(
-        context=MeasurementContext.PERSONAL,
-        user_id=user.id,
+        context=MeasurementContext.PROFESSIONAL if participant else MeasurementContext.PERSONAL,
+        user_id=None if participant else user.id,
+        participant_id=participant.id if participant else None,
         conducted_by_id=user.id,
         status=SessionStatus.COMPLETED if ok else SessionStatus.FAILED,
         processing_mode=ProcessingMode.BROWSER,

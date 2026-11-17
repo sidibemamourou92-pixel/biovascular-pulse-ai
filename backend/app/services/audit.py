@@ -30,6 +30,11 @@ class AuditAction:
     MEASUREMENT_SAVED = "measurements.saved"
     CONSENT_GRANTED = "consent.granted"
     CONSENT_WITHDRAWN = "consent.withdrawn"
+    PARTICIPANT_CREATED = "participant.created"
+    PARTICIPANT_UPDATED = "participant.updated"
+    PARTICIPANT_DELETED = "participant.deleted"
+    PARTICIPANT_INVITED = "participant.invited"
+    PARTICIPANT_DATA_EXPORTED = "participant.data_exported"
     ORGANIZATION_CREATED = "organization.created"
 
 

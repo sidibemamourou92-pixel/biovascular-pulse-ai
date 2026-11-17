@@ -239,6 +239,8 @@ class MeasurementCreate(StrictIn):
     """
 
     consent: bool = False
+    # Measuring a participant (professional accounts): requires the participant's active consent.
+    participant_id: uuid.UUID | None = None
     started_at: datetime
     ended_at: datetime
     duration_seconds: Finite = Field(gt=0, le=MAX_SESSION_SECONDS)

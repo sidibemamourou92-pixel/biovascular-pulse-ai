@@ -4,6 +4,7 @@
  */
 import { ALGORITHM_IDS } from './signal/algorithms'
 import type { HeartRateEstimate } from './signal/heartRate'
+import type { VariabilityResult } from './signal/variability'
 import { ENGINE_NAME, ENGINE_VERSION, type PipelineResult } from './signal/pipeline'
 import type { TraceSample } from './traces'
 
@@ -105,6 +106,35 @@ export function heartRateWindowsCsv(estimate: HeartRateEstimate, t0Ms: number, g
         w.heartRateBpm === null ? '' : num(w.heartRateBpm, 2),
         w.snrDb === null ? '' : num(w.snrDb, 2),
         num(w.motionFraction, 3),
+      ].join(','),
+    ),
+  ]
+  return lines.join('\n') + '\n'
+}
+
+/** Beats and inter-beat intervals behind the PRV indices (the table view of the tachogram). */
+/** `offsetS`: start of the analysed signal relative to the session's time origin, in seconds. */
+export function beatsCsv(variability: VariabilityResult, offsetS: number, generatedAt = new Date()): string {
+  const { prv, respiration } = variability
+  const series = prv.beatSeries
+  const lines = [
+    '# Camera pulse-rate variability (PRV) from BioVascular Pulse AI — EXPERIMENTAL, not ECG-derived HRV.',
+    `# engine: ${ENGINE_NAME} ${ENGINE_VERSION} (browser); algorithm: ${prv.algorithm}`,
+    prv.status === 'ok'
+      ? `# PRV: mean IBI ${num(prv.meanIbiMs!, 1)} ms, SDNN ${prv.sdnnMs === null ? 'n/a' : num(prv.sdnnMs, 1)} ms, RMSSD ${num(prv.rmssdMs!, 1)} ms, pNN50 ${num(prv.pnn50Pct!, 1)} %`
+      : `# PRV: unavailable (${prv.failureReason})`,
+    `# estimated beat-timing noise: ${prv.timingNoiseMs === null ? 'n/a' : `${num(prv.timingNoiseMs, 2)} ms`}`,
+    respiration.status === 'ok'
+      ? `# breathing rate: ${num(respiration.ratePerMin!, 1)} /min (experimental)`
+      : `# breathing rate: unavailable (${respiration.failureReason})`,
+    `# generated: ${generatedAt.toISOString()}`,
+    'beat_start_s,beat_end_s,ibi_ms,status',
+    ...(series?.intervals ?? []).map((i) =>
+      [
+        num(i.startS + offsetS, 3),
+        num(i.endS + offsetS, 3),
+        num(i.ibiS * 1000, 2),
+        i.status,
       ].join(','),
     ),
   ]

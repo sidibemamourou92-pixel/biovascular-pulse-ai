@@ -27,13 +27,13 @@ const FEATURES: { icon: typeof Activity; title: string; text: string; status: Av
   {
     icon: Activity,
     title: 'Pulse-rate variability (PRV)',
-    text: 'Mean interval, SDNN, RMSSD and pNN50 from camera-derived pulse intervals — clearly labelled PRV, never presented as ECG-based HRV.',
+    text: 'Mean interval, SDNN, RMSSD and pNN50 from camera-detected beats, with the estimated beat-timing noise — clearly labelled PRV, never presented as ECG-based HRV.',
     status: 'experimental',
   },
   {
     icon: Wind,
     title: 'Respiratory rate estimate',
-    text: 'Breathing frequency estimated from respiratory modulation of the pulse signal, with its own confidence and quality class.',
+    text: 'Breathing frequency from the amplitude and interval modulation of the pulse, reported only when both indicators agree.',
     status: 'experimental',
   },
   {

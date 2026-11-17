@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 
 import { ALGORITHM_IDS, type AlgorithmId } from './signal/algorithms'
 import type { HeartRateEstimate } from './signal/heartRate'
+import type { VariabilityResult } from './signal/variability'
 import type { PipelineResult } from './signal/pipeline'
 import type { TraceSample } from './traces'
 
@@ -25,6 +26,18 @@ interface ServerHeartRate {
   confidence: number
 }
 
+interface ServerPrv {
+  status: 'ok' | 'failed'
+  failure_reason: string | null
+  rmssd_ms: number | null
+}
+
+interface ServerRespiration {
+  status: 'ok' | 'failed'
+  failure_reason: string | null
+  rate_per_min: number | null
+}
+
 export interface RppgResponse {
   engine: { name: string; version: string }
   fs: number
@@ -33,6 +46,8 @@ export interface RppgResponse {
   results: Partial<Record<AlgorithmId, ServerAlgorithmResult>>
   errors: Partial<Record<AlgorithmId, { code: string; message: string }>>
   heart_rate: Partial<Record<AlgorithmId, ServerHeartRate>>
+  prv?: Partial<Record<AlgorithmId, ServerPrv>>
+  respiration?: Partial<Record<AlgorithmId, ServerRespiration>>
 }
 
 export interface Comparison {
@@ -45,6 +60,11 @@ export interface Comparison {
   serverHeartRate: number | null
   /** Both engines reached the same outcome (both accepted, or both failed for the same reason). */
   sameOutcome: boolean
+  /** Experimental measures in each engine; null when that engine reported none. */
+  browserRmssd: number | null
+  serverRmssd: number | null
+  browserBreathing: number | null
+  serverBreathing: number | null
 }
 
 export interface ReferenceCheck {
@@ -52,10 +72,15 @@ export interface ReferenceCheck {
   comparisons: Comparison[]
 }
 
-export function buildRppgRequest(samples: readonly TraceSample[], browser: PipelineResult) {
+export function buildRppgRequest(
+  samples: readonly TraceSample[],
+  browser: PipelineResult,
+  sourceFps: number | null = null,
+) {
   const t0 = samples[0].t
   return {
     consent: true,
+    source_fps: sourceFps,
     fs: browser.fs,
     band_hz: browser.band,
     algorithms: ALGORITHM_IDS,
@@ -95,6 +120,7 @@ export function compareResults(
   server: RppgResponse,
   t0: number,
   browserHeartRate: Partial<Record<AlgorithmId, HeartRateEstimate>> = {},
+  browserVariability: Partial<Record<AlgorithmId, VariabilityResult>> = {},
 ): ReferenceCheck {
   const comparisons = ALGORITHM_IDS.map((algorithm): Comparison => {
     const ours = browser.results[algorithm]
@@ -104,8 +130,13 @@ export function compareResults(
     const hr = {
       browserHeartRate: ourHr?.heartRateBpm ?? null,
       serverHeartRate: theirHr?.heart_rate_bpm ?? null,
-      sameOutcome: (ourHr?.status ?? null) === (theirHr?.status ?? null) &&
+      sameOutcome:
+        (ourHr?.status ?? null) === (theirHr?.status ?? null) &&
         (ourHr?.failureReason ?? null) === (theirHr?.failure_reason ?? null),
+      browserRmssd: browserVariability[algorithm]?.prv.rmssdMs ?? null,
+      serverRmssd: server.prv?.[algorithm]?.rmssd_ms ?? null,
+      browserBreathing: browserVariability[algorithm]?.respiration.ratePerMin ?? null,
+      serverBreathing: server.respiration?.[algorithm]?.rate_per_min ?? null,
     }
     if (!ours || !theirs) {
       const reason = server.errors[algorithm]?.message ?? browser.errors[algorithm]?.message ?? 'Not computed.'
@@ -134,7 +165,9 @@ export async function runReferenceCheck(
   samples: readonly TraceSample[],
   browser: PipelineResult,
   browserHeartRate: Partial<Record<AlgorithmId, HeartRateEstimate>> = {},
+  browserVariability: Partial<Record<AlgorithmId, VariabilityResult>> = {},
+  sourceFps: number | null = null,
 ): Promise<ReferenceCheck> {
-  const response = await api.post<RppgResponse>('/analysis/rppg', buildRppgRequest(samples, browser))
-  return compareResults(browser, response, samples[0].t, browserHeartRate)
+  const response = await api.post<RppgResponse>('/analysis/rppg', buildRppgRequest(samples, browser, sourceFps))
+  return compareResults(browser, response, samples[0].t, browserHeartRate, browserVariability)
 }

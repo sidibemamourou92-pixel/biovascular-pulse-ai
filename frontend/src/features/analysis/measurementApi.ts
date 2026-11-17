@@ -11,6 +11,7 @@ import type { AcquisitionSummary } from './acquisition'
 import type { AlgorithmId } from './signal/algorithms'
 import { DEFAULT_HEART_RATE_CONFIG, type HeartRateEstimate } from './signal/heartRate'
 import { ENGINE_VERSION, type PipelineResult } from './signal/pipeline'
+import type { VariabilityResult } from './signal/variability'
 
 export type ConsentType =
   | 'TERMS_AND_PRIVACY'
@@ -47,12 +48,42 @@ export interface SaveInput {
   estimate: HeartRateEstimate
   result: PipelineResult
   summary: AcquisitionSummary | null
+  /** Pulse-rate variability and breathing rate for the same algorithm (experimental). */
+  variability?: VariabilityResult
   startedAt: string
   endedAt: string
   consent: boolean
 }
 
 const round = (v: number, digits: number) => Number(v.toFixed(digits))
+const roundOrNull = (v: number | null, digits: number) => (v === null ? null : round(v, digits))
+
+function variabilityPayload(v: VariabilityResult | undefined) {
+  if (!v) return {}
+  const { prv, respiration } = v
+  return {
+    prv: {
+      status: prv.status,
+      failure_reason: prv.failureReason,
+      mean_ibi_ms: roundOrNull(prv.meanIbiMs, 2),
+      sdnn_ms: roundOrNull(prv.sdnnMs, 2),
+      rmssd_ms: roundOrNull(prv.rmssdMs, 2),
+      pnn50_pct: roundOrNull(prv.pnn50Pct, 2),
+      timing_noise_ms: prv.timingNoiseMs === null ? null : round(Math.min(prv.timingNoiseMs, 10_000), 2),
+      beats: prv.beats,
+      intervals_accepted: prv.intervalsAccepted,
+      intervals_total: prv.intervalsTotal,
+      artifact_fraction: round(prv.artifactFraction, 4),
+    },
+    respiration: {
+      status: respiration.status,
+      failure_reason: respiration.failureReason,
+      rate_per_min: roundOrNull(respiration.ratePerMin, 2),
+      am_rate_per_min: roundOrNull(respiration.modulations.find((m) => m.kind === 'AM')?.ratePerMin ?? null, 2),
+      fm_rate_per_min: roundOrNull(respiration.modulations.find((m) => m.kind === 'FM')?.ratePerMin ?? null, 2),
+    },
+  }
+}
 
 export function buildMeasurementPayload(input: SaveInput) {
   const { estimate, result } = input
@@ -78,6 +109,7 @@ export function buildMeasurementPayload(input: SaveInput) {
       peak_agreement: estimate.peakAgreement,
       beats: estimate.beats,
     },
+    ...variabilityPayload(input.variability),
     quality_windows: estimate.windows.map((w) => ({
       start_s: round((w.startMs - t0) / 1000, 3),
       end_s: round((w.endMs - t0) / 1000, 3),

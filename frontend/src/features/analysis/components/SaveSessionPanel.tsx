@@ -51,8 +51,9 @@ export function SaveSessionPanel({ input }: { input: Omit<SaveInput, 'consent'> 
       </p>
       <p className="text-sm text-muted">
         Only derived values are stored: the {input.algorithm} heart-rate result
-        {failed ? ' (saved as failed, without a value)' : ''}, its confidence and the quality of each analysis window.
-        No video, images or colour samples.
+        {failed ? ' (saved as failed, without a value)' : ''}, its confidence and the quality of each analysis window
+        {input.variability ? ', plus the experimental pulse-rate variability and breathing results' : ''}. No video,
+        images, colour samples or individual beat times.
       </p>
       {consents.isPending ? null : active ? (
         <p className="flex items-start gap-2 text-sm text-muted">

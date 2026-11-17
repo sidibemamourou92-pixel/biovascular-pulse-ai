@@ -8,7 +8,7 @@ import { CameraError } from '@/features/analysis/camera'
 import { CaptureDepsContext } from '@/features/analysis/useCapture'
 import { AnalysisPage } from '@/pages/app/AnalysisPage'
 
-import { createFakeEnv, noFace, pulsingAnalysis, runFrames, type FakeEnv } from './analysisFakes'
+import { breathingAnalysis, createFakeEnv, noFace, pulsingAnalysis, runFrames, type FakeEnv } from './analysisFakes'
 import { jsonResponse, mockApi, type MockRequest } from './utils'
 
 function renderPage(env: FakeEnv) {
@@ -163,9 +163,17 @@ describe('Heart rate', () => {
       'heart_rate',
       'mean_frame_rate',
       'parameters',
+      'prv',
       'quality_windows',
+      'respiration',
       'started_at',
     ])
+    const prv = body.prv as Record<string, unknown>
+    const respiration = body.respiration as Record<string, unknown>
+    // Each experimental measure is either reported with its values or failed with a reason and no values.
+    expect(['ok', 'failed']).toContain(prv.status)
+    if (prv.status === 'failed') expect(prv.rmssd_ms).toBeNull()
+    if (respiration.status === 'failed') expect(respiration.rate_per_min).toBeNull()
   })
 
   it('does not ask again when storage consent is already active', async () => {
@@ -186,5 +194,46 @@ describe('Heart rate', () => {
     expect(await within(heart).findByText(/You consented to storing measurements/)).toBeInTheDocument()
     expect(within(heart).queryByRole('checkbox', { name: /I consent/ })).not.toBeInTheDocument()
     expect(within(heart).getByRole('button', { name: 'Save to history' })).toBeEnabled()
+  })
+})
+
+describe('Pulse-rate variability and breathing', () => {
+  it('reports experimental PRV and breathing rate for a pulse with breathing', async () => {
+    mockApi({ 'GET /api/v1/users/me/consents': () => jsonResponse([]) })
+    const env = createFakeEnv()
+    env.setAnalysis((t) => breathingAnalysis(t, 72, 15, 5))
+    renderPage(env)
+    await userEvent.click(screen.getByRole('button', { name: 'Enable camera' }))
+    await screen.findByText('Show face landmarks')
+    await frames(env, 0, 1000)
+    await userEvent.click(screen.getByRole('radio', { name: '1 min' }))
+    await userEvent.click(screen.getByRole('button', { name: /Start acquisition/ }))
+    await frames(env, 1033, 61_500)
+
+    const card = await screen.findByRole('region', { name: /Pulse-rate variability and breathing/ })
+    expect(within(card).getByText(/not ECG-derived heart-rate variability \(HRV\)/)).toBeInTheDocument()
+    expect(within(card).getAllByText('Experimental').length).toBeGreaterThan(1)
+    for (const label of ['RMSSD', 'SDNN', 'pNN50', 'Mean interval']) {
+      expect(within(card).getByText(label)).toBeInTheDocument()
+    }
+    expect(within(card).getByText(/Estimated beat-timing noise/)).toBeInTheDocument()
+    expect(Number(within(card).getByTestId('breathing-rate-value').textContent)).toBeCloseTo(15, -0.5)
+    expect(within(card).getByRole('button', { name: /Beats and intervals \(CSV\)/ })).toBeInTheDocument()
+  })
+
+  it('explains why no breathing rate is reported without breathing modulation', async () => {
+    mockApi({ 'GET /api/v1/users/me/consents': () => jsonResponse([]) })
+    const env = createFakeEnv()
+    env.setAnalysis((t) => breathingAnalysis(t, 72, 15, 0, 0))
+    renderPage(env)
+    await userEvent.click(screen.getByRole('button', { name: 'Enable camera' }))
+    await screen.findByText('Show face landmarks')
+    await frames(env, 0, 1000)
+    await userEvent.click(screen.getByRole('radio', { name: '30 s' }))
+    await userEvent.click(screen.getByRole('button', { name: /Start acquisition/ }))
+    await frames(env, 1033, 31_200)
+    const card = await screen.findByRole('region', { name: /Pulse-rate variability and breathing/ })
+    expect(within(card).getByText('No breathing rate for this session')).toBeInTheDocument()
+    expect(within(card).queryByTestId('breathing-rate-value')).not.toBeInTheDocument()
   })
 })

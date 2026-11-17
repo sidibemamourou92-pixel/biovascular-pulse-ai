@@ -94,7 +94,18 @@ describe('server reference comparison', () => {
       POS: { status: 'ok', failureReason: null, heartRateBpm: 70.5 },
       CHROM: { status: 'ok', failureReason: null, heartRateBpm: 71 },
     } as unknown as Parameters<typeof compareResults>[3]
-    const withHr = compareResults(browser, server, t0, browserHr)
+    server.prv = { POS: { status: 'ok', failure_reason: null, rmssd_ms: 41.2 } }
+    server.respiration = { POS: { status: 'failed', failure_reason: 'no_respiratory_modulation', rate_per_min: null } }
+    const browserVariability = {
+      POS: { prv: { rmssdMs: 41.2 }, respiration: { ratePerMin: null } },
+    } as unknown as Parameters<typeof compareResults>[4]
+    const withHr = compareResults(browser, server, t0, browserHr, browserVariability)
+    expect(withHr.comparisons.find((c) => c.algorithm === 'POS')).toMatchObject({
+      browserRmssd: 41.2,
+      serverRmssd: 41.2,
+      browserBreathing: null,
+      serverBreathing: null,
+    })
     expect(withHr.comparisons.find((c) => c.algorithm === 'POS')).toMatchObject({
       browserHeartRate: 70.5,
       serverHeartRate: 70.5,

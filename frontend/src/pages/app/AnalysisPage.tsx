@@ -14,6 +14,7 @@ import { CameraStage } from '@/features/analysis/components/CameraStage'
 import { HeartRateResultCard } from '@/features/analysis/components/HeartRateResultCard'
 import { PulseSignalCard } from '@/features/analysis/components/PulseSignalCard'
 import { RecordedSignalCard } from '@/features/analysis/components/RecordedSignalCard'
+import { VariabilityCard } from '@/features/analysis/components/VariabilityCard'
 import { QualityPanel } from '@/features/analysis/components/QualityPanel'
 import { DURATION_OPTIONS_MS } from '@/features/analysis/controller'
 import type { AlgorithmId } from '@/features/analysis/signal/algorithms'
@@ -72,8 +73,8 @@ export function AnalysisPage() {
 
       <Alert tone="info" title="What this preview does">
         It tracks your face and skin regions, checks the conditions, extracts the pulse waveform with four research
-        algorithms and estimates heart rate. A heart rate is shown only when the signal passes the quality checks —
-        otherwise you get the reason and no value. Values are camera-based estimates, not yet validated against a
+        algorithms and estimates heart rate, plus experimental pulse-rate variability and breathing rate. A value is
+        shown only when the signal passes the quality checks — otherwise you get the reason and no value. Values are camera-based estimates, not yet validated against a
         reference device. Video is processed in this browser and is never recorded or uploaded; results are saved only
         if you choose to and consent.
       </Alert>
@@ -235,6 +236,7 @@ export function AnalysisPage() {
             algorithm={recordedAlgorithm}
             onAlgorithmChange={setRecordedAlgorithm}
           />
+          <VariabilityCard recording={snapshot.recordingSignal} algorithm={recordedAlgorithm} />
           <RecordedSignalCard
             recording={snapshot.recordingSignal}
             algorithm={recordedAlgorithm}

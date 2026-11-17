@@ -39,6 +39,7 @@ from app.signal.preprocessing import (  # noqa: E402
 )
 from app.signal.spectrum import band_spectrum, snr_db, spectral_peak  # noqa: E402
 from app.signal.synthetic import SyntheticConfig, generate  # noqa: E402
+from app.signal.variability import analyze_variability  # noqa: E402
 
 OUT = BACKEND.parent / "frontend" / "src" / "features" / "analysis" / "signal" / "__fixtures__" / "reference.json"
 FS = 30.0
@@ -170,6 +171,94 @@ def heart_rate_fixtures(rng: np.random.Generator) -> dict:
     return {"spectrum": spectrum, "peaks": peaks, "cases": cases}
 
 
+def variability_fixtures() -> dict:
+    """PRV and breathing rate, fed with pipeline outputs and the Python heart-rate estimate."""
+    cases = []
+    specs = [
+        (
+            "clean-rsa",
+            dict(duration_s=60, heart_rate_bpm=68, rsa_bpm=5, respiration_hz=0.25, noise_std=0.0, seed=31),
+            None,
+        ),
+        ("noisy", dict(duration_s=60, heart_rate_bpm=72, rsa_bpm=5, respiration_hz=0.25, noise_std=0.1, seed=8), None),
+        (
+            "movement",
+            dict(duration_s=60, heart_rate_bpm=80, rsa_bpm=3, respiration_hz=0.3, noise_std=0.0, seed=32),
+            (900, 960),
+        ),
+        (
+            "no-breathing",
+            dict(duration_s=45, heart_rate_bpm=75, rsa_bpm=0.0, respiratory_am=0.0, noise_std=0.0, seed=33),
+            None,
+        ),
+    ]
+    for name, cfg, move in specs:
+        traces = generate(SyntheticConfig(**cfg))
+        n = traces.t_ms.size
+        center = np.column_stack([np.full(n, 320.0), np.full(n, 240.0)])
+        if move:
+            a, b = move
+            center[a:b, 0] += 50 * np.sin(np.linspace(0, np.pi, b - a))
+        result = extract_pulse_signals(
+            traces.t_ms,
+            traces.rgb,
+            background=traces.background,
+            center_xy=center,
+            face_width=np.full(n, 180.0),
+            algorithms=["POS"],
+        )
+        hr = analyze_heart_rate(result)
+        v = analyze_variability(result, hr, source_fps=30.0)["POS"]
+        p, r = v.prv, v.respiration
+        series = p.beat_series
+        cases.append(
+            {
+                "name": name,
+                "t_ms": arr(result.results["POS"].t_ms),
+                "signal": arr(result.results["POS"].signal),
+                "motion": result.motion_mask.tolist(),
+                "heart_rate": {"status": hr["POS"].status, "heart_rate_bpm": hr["POS"].heart_rate_bpm},
+                "source_fps": 30.0,
+                "prv": {
+                    "status": p.status,
+                    "failure_reason": p.failure_reason,
+                    "beats": p.beats,
+                    "intervals_total": p.intervals_total,
+                    "intervals_accepted": p.intervals_accepted,
+                    "artifact_fraction": p.artifact_fraction,
+                    "successive_differences": p.successive_differences,
+                    "timing_noise_ms": p.timing_noise_ms,
+                    "mean_ibi_ms": p.mean_ibi_ms,
+                    "mean_hr_bpm": p.mean_hr_bpm,
+                    "sdnn_ms": p.sdnn_ms,
+                    "rmssd_ms": p.rmssd_ms,
+                    "pnn50_pct": p.pnn50_pct,
+                    "sdnn_note": p.sdnn_note,
+                    "peaks": series.peaks.tolist() if series else None,
+                    "times_s": arr(series.times_s) if series else None,
+                    "interval_status": [i.status for i in series.intervals] if series else None,
+                },
+                "respiration": {
+                    "status": r.status,
+                    "failure_reason": r.failure_reason,
+                    "rate_per_min": r.rate_per_min,
+                    "band_per_min": list(r.band_per_min) if r.band_per_min else None,
+                    "modulations": [
+                        {
+                            "kind": m.kind,
+                            "valid": m.valid,
+                            "rate_per_min": m.rate_per_min,
+                            "concentration": m.concentration,
+                            "at_band_edge": m.at_band_edge,
+                        }
+                        for m in r.modulations
+                    ],
+                },
+            }
+        )
+    return {"cases": cases}
+
+
 def build_fixtures() -> dict:
     """Compute every fixture from the current engine (deterministic: fixed seeds, no I/O)."""
     rng = np.random.default_rng(42)
@@ -271,6 +360,7 @@ def build_fixtures() -> dict:
     }
 
     fixtures["heart_rate"] = heart_rate_fixtures(np.random.default_rng(7))
+    fixtures["variability"] = variability_fixtures()
 
     return fixtures
 

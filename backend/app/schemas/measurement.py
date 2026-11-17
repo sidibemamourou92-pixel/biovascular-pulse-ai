@@ -151,6 +151,70 @@ class HeartRateResultIn(StrictIn):
         return self
 
 
+PrvFailureName = Literal[
+    "heart_rate_unavailable",
+    "frame_rate_too_low",
+    "insufficient_duration",
+    "timing_noise_too_high",
+    "too_many_artifacts",
+    "too_few_beats",
+]
+RespirationFailureName = Literal[
+    "heart_rate_unavailable",
+    "insufficient_duration",
+    "too_few_beats",
+    "no_respiratory_modulation",
+    "modulations_disagree",
+]
+
+
+class PrvResultIn(StrictIn):
+    """Camera pulse-rate variability from the browser (EXPERIMENTAL). Indices only with status "ok"."""
+
+    status: Literal["ok", "failed"]
+    failure_reason: PrvFailureName | None = None
+    mean_ibi_ms: Finite | None = Field(default=None, ge=250, le=1500)
+    sdnn_ms: Finite | None = Field(default=None, ge=0, le=500)
+    rmssd_ms: Finite | None = Field(default=None, ge=0, le=500)
+    pnn50_pct: Finite | None = Field(default=None, ge=0, le=100)
+    timing_noise_ms: Finite | None = Field(default=None, ge=0, le=10_000)
+    beats: int = Field(ge=0, le=2000)
+    intervals_accepted: int = Field(ge=0, le=2000)
+    intervals_total: int = Field(ge=0, le=2000)
+    artifact_fraction: Finite = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _status_matches_values(self) -> PrvResultIn:
+        indices = (self.mean_ibi_ms, self.rmssd_ms, self.pnn50_pct)
+        if self.status == "ok" and (any(v is None for v in indices) or self.failure_reason is not None):
+            raise ValueError("Accepted PRV needs mean IBI, RMSSD and pNN50 and no failure reason.")
+        if self.status == "failed" and (
+            any(v is not None for v in (*indices, self.sdnn_ms)) or self.failure_reason is None
+        ):
+            raise ValueError("Failed PRV must carry a failure reason and no indices.")
+        if self.intervals_accepted > self.intervals_total:
+            raise ValueError("More accepted than total intervals.")
+        return self
+
+
+class RespirationResultIn(StrictIn):
+    """Breathing rate from respiratory modulation of the pulse (EXPERIMENTAL)."""
+
+    status: Literal["ok", "failed"]
+    failure_reason: RespirationFailureName | None = None
+    rate_per_min: Finite | None = Field(default=None, ge=4, le=60)
+    am_rate_per_min: Finite | None = Field(default=None, ge=0, le=120)
+    fm_rate_per_min: Finite | None = Field(default=None, ge=0, le=120)
+
+    @model_validator(mode="after")
+    def _status_matches_value(self) -> RespirationResultIn:
+        if self.status == "ok" and (self.rate_per_min is None or self.failure_reason is not None):
+            raise ValueError("An accepted breathing rate needs a value and no failure reason.")
+        if self.status == "failed" and (self.rate_per_min is not None or self.failure_reason is None):
+            raise ValueError("A failed breathing rate must carry a failure reason and no value.")
+        return self
+
+
 class AnalysisParametersIn(StrictIn):
     fs: Finite = Field(ge=10, le=240)
     band_hz: tuple[Finite, Finite]
@@ -181,6 +245,8 @@ class MeasurementCreate(StrictIn):
     algorithm: AlgorithmName
     algorithm_version: str = Field(pattern=r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")
     heart_rate: HeartRateResultIn
+    prv: PrvResultIn | None = None
+    respiration: RespirationResultIn | None = None
     quality_windows: list[QualityWindowIn] = Field(default_factory=list, max_length=MAX_QUALITY_WINDOWS)
     parameters: AnalysisParametersIn
 
@@ -197,6 +263,10 @@ class MeasurementCreate(StrictIn):
             raise ValueError("Sessions can only be saved within 24 hours of recording.")
         if self.duration_seconds > (self.ended_at - self.started_at).total_seconds() + 2:
             raise ValueError("`duration_seconds` exceeds the recorded time span.")
+        if self.heart_rate.status == "failed" and (
+            (self.prv and self.prv.status == "ok") or (self.respiration and self.respiration.status == "ok")
+        ):
+            raise ValueError("PRV and breathing rate require an accepted heart-rate estimate.")
         return self
 
 

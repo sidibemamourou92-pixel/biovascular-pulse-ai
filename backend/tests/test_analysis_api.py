@@ -143,3 +143,25 @@ def test_noise_only_returns_explicit_failure(client, auth):
         assert estimate["heart_rate_bpm"] is None
         assert estimate["failure_reason"] == "low_signal_quality"
         assert estimate["failure_message"]
+
+
+def test_returns_prv_and_breathing_rate(client, auth):
+    traces = generate(
+        SyntheticConfig(duration_s=60, heart_rate_bpm=70, rsa_bpm=5, respiration_hz=0.25, noise_std=0.0, seed=12)
+    )
+    body = client.post(URL, headers=auth, json=payload(traces, algorithms=["POS"], source_fps=30.0)).json()
+    prv = body["prv"]["POS"]
+    assert prv["status"] == "ok" and prv["rmssd_ms"] > 0 and prv["sdnn_ms"] is not None
+    assert prv["timing_noise_ms"] <= 4
+    resp = body["respiration"]["POS"]
+    assert resp["status"] == "ok" and resp["rate_per_min"] == pytest.approx(15, abs=0.5)
+    assert {m["kind"] for m in resp["modulations"]} == {"AM", "FM"}
+    assert "experimental" in body["disclaimer"].lower() and "HRV" in body["disclaimer"]
+
+
+def test_prv_refused_for_low_camera_frame_rate(client, auth):
+    traces = generate(SyntheticConfig(duration_s=40, heart_rate_bpm=70, rsa_bpm=5, noise_std=0.0, seed=13))
+    body = client.post(URL, headers=auth, json=payload(traces, algorithms=["POS"], source_fps=15.0)).json()
+    assert body["prv"]["POS"]["failure_reason"] == "frame_rate_too_low"
+    assert body["prv"]["POS"]["rmssd_ms"] is None
+    assert body["prv"]["POS"]["failure_message"]

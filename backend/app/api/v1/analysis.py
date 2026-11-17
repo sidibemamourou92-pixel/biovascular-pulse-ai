@@ -15,6 +15,9 @@ from app.schemas.analysis import (
     EngineOut,
     HeartRateOut,
     HeartRateWindowOut,
+    ModulationOut,
+    PrvOut,
+    RespirationOut,
     RppgAlgorithmOut,
     RppgErrorOut,
     RppgRequest,
@@ -24,6 +27,9 @@ from app.schemas.analysis import (
 from app.services.audit import record_audit
 from app.signal import ENGINE_NAME, ENGINE_VERSION, PipelineConfig, SignalValidationError, extract_pulse_signals
 from app.signal.heart_rate import FAILURE_MESSAGES, HeartRateEstimate, analyze_heart_rate
+from app.signal.prv import PRV_FAILURE_MESSAGES, PrvEstimate
+from app.signal.respiration import RESPIRATION_FAILURE_MESSAGES, RespirationEstimate
+from app.signal.variability import analyze_variability
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -57,6 +63,47 @@ def heart_rate_out(e: HeartRateEstimate) -> HeartRateOut:
     )
 
 
+def prv_out(p: PrvEstimate) -> PrvOut:
+    return PrvOut(
+        status=p.status,
+        failure_reason=p.failure_reason,
+        failure_message=PRV_FAILURE_MESSAGES.get(p.failure_reason) if p.failure_reason else None,
+        duration_s=p.duration_s,
+        beats=p.beats,
+        intervals_total=p.intervals_total,
+        intervals_accepted=p.intervals_accepted,
+        artifact_fraction=p.artifact_fraction,
+        successive_differences=p.successive_differences,
+        timing_noise_ms=p.timing_noise_ms,
+        mean_ibi_ms=p.mean_ibi_ms,
+        mean_hr_bpm=p.mean_hr_bpm,
+        sdnn_ms=p.sdnn_ms,
+        rmssd_ms=p.rmssd_ms,
+        pnn50_pct=p.pnn50_pct,
+        sdnn_note=p.sdnn_note,
+    )
+
+
+def respiration_out(r: RespirationEstimate) -> RespirationOut:
+    return RespirationOut(
+        status=r.status,
+        failure_reason=r.failure_reason,
+        failure_message=RESPIRATION_FAILURE_MESSAGES.get(r.failure_reason) if r.failure_reason else None,
+        rate_per_min=r.rate_per_min,
+        band_per_min=r.band_per_min,
+        modulations=[
+            ModulationOut(
+                kind=m.kind,
+                valid=m.valid,
+                rate_per_min=m.rate_per_min,
+                concentration=m.concentration,
+                at_band_edge=m.at_band_edge,
+            )
+            for m in r.modulations
+        ],
+    )
+
+
 @router.post(
     "/rppg",
     response_model=RppgResponse,
@@ -85,6 +132,7 @@ def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbS
     except SignalValidationError as exc:
         raise ValidationFailedError(exc.message, code=f"signal_{exc.code}") from exc
     estimates = analyze_heart_rate(result)
+    variability = analyze_variability(result, estimates, source_fps=data.source_fps)
 
     record_audit(
         db,
@@ -112,4 +160,6 @@ def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbS
         errors={name: RppgErrorOut(code=e.code, message=e.message) for name, e in result.errors.items()},
         motion_mask=result.motion_mask.tolist(),
         heart_rate={name: heart_rate_out(e) for name, e in estimates.items()},
+        prv={name: prv_out(v.prv) for name, v in variability.items()},
+        respiration={name: respiration_out(v.respiration) for name, v in variability.items()},
     )

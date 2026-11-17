@@ -40,6 +40,7 @@ import {
   type LiveHeartRate,
 } from './signal/heartRate'
 import { extractPulseSignals, type PipelineResult } from './signal/pipeline'
+import { analyzeVariability, type VariabilityResult } from './signal/variability'
 import { SignalValidationError } from './signal/validation'
 import { sampleFromAnalysis, toPipelineInput, TraceBuffer, type TraceSample } from './traces'
 import type { EngineInfo, FrameAnalysis } from './types'
@@ -84,6 +85,10 @@ export interface RecordingSignal {
   status: 'processing' | 'ready' | 'error'
   result: PipelineResult | null
   heartRate: Partial<Record<AlgorithmId, HeartRateEstimate>> | null
+  /** Pulse-rate variability and breathing rate (experimental), per algorithm. */
+  variability: Partial<Record<AlgorithmId, VariabilityResult>> | null
+  /** Mean camera frame rate of the recording (beat timing for PRV needs ≥ 25 fps). */
+  sourceFps: number | null
   error: string | null
   samples: TraceSample[]
   /** Wall-clock start and end of the recording (ISO 8601). */
@@ -349,6 +354,8 @@ export class CaptureController {
         status: 'processing',
         result: null,
         heartRate: null,
+        variability: null,
+        sourceFps: summary.meanCameraFps,
         error: null,
         samples,
         startedAt: new Date(this.recordingStartedAt).toISOString(),
@@ -366,13 +373,16 @@ export class CaptureController {
     try {
       if (samples.length < 2) throw new SignalValidationError('too_short', 'No signal was recorded.')
       const result = extractPulseSignals(toPipelineInput(samples))
-      next = { ...current, status: 'ready', result, heartRate: analyzeHeartRate(result), error: null }
+      const heartRate = analyzeHeartRate(result)
+      const variability = analyzeVariability(result, heartRate, { sourceFps: current.sourceFps })
+      next = { ...current, status: 'ready', result, heartRate, variability, error: null }
     } catch (error) {
       next = {
         ...current,
         status: 'error',
         result: null,
         heartRate: null,
+        variability: null,
         error: error instanceof SignalValidationError ? error.message : 'Signal processing failed.',
       }
     }

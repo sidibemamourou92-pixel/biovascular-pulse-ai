@@ -19,6 +19,7 @@ import { AlgorithmPicker } from './AlgorithmPicker'
 import { Waveform } from './Waveform'
 
 const hrText = (v: number | null) => (v === null ? '—' : `${v.toFixed(2)} bpm`)
+const numText = (v: number | null, unit: string) => (v === null ? '—' : `${v.toFixed(2)} ${unit}`)
 
 function stamp() {
   return new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
@@ -35,7 +36,14 @@ export function RecordedSignalCard({
 }) {
   const [consent, setConsent] = useState(false)
   const check = useMutation({
-    mutationFn: () => runReferenceCheck(recording.samples, recording.result!, recording.heartRate ?? {}),
+    mutationFn: () =>
+      runReferenceCheck(
+        recording.samples,
+        recording.result!,
+        recording.heartRate ?? {},
+        recording.variability ?? {},
+        recording.sourceFps,
+      ),
   })
   const result = recording.result
   const selected = result?.results[algorithm]
@@ -132,7 +140,7 @@ export function RecordedSignalCard({
               )}
               {check.isError && <Alert tone="danger">{errorMessage(check.error)}</Alert>}
               {check.data && (
-                <div className="overflow-hidden rounded-lg border border-line">
+                <div className="overflow-x-auto rounded-lg border border-line">
                   <table className="w-full text-left text-sm">
                     <caption className="sr-only">Browser versus server signal agreement</caption>
                     <thead className="bg-raised text-xs text-muted">
@@ -160,6 +168,29 @@ export function RecordedSignalCard({
                           <td className="px-3 py-2 text-right">
                             {hrText(c.browserHeartRate)} / {hrText(c.serverHeartRate)}
                             {!c.sameOutcome && <span className="ml-1 text-warning">· outcomes differ</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <table className="w-full border-t border-line text-left text-sm">
+                    <caption className="sr-only">Browser versus server experimental measures</caption>
+                    <thead className="bg-raised text-xs text-muted">
+                      <tr>
+                        <th scope="col" className="px-3 py-2 font-medium">Experimental</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">RMSSD (browser / server)</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Breathing (browser / server)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line tabular-nums">
+                      {check.data.comparisons.map((c) => (
+                        <tr key={c.algorithm}>
+                          <td className="px-3 py-2 font-medium">{c.algorithm}</td>
+                          <td className="px-3 py-2 text-right">
+                            {numText(c.browserRmssd, 'ms')} / {numText(c.serverRmssd, 'ms')}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {numText(c.browserBreathing, '/min')} / {numText(c.serverBreathing, '/min')}
                           </td>
                         </tr>
                       ))}

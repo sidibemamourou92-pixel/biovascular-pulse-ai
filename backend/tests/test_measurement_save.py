@@ -325,3 +325,117 @@ def test_terms_consent_cannot_be_withdrawn_here(client, user):
 def test_unknown_consent_type(client, user):
     _, auth = user
     assert client.post("/api/v1/users/me/consents/EVERYTHING/withdraw", headers=auth).status_code == 422
+
+
+# --- pulse-rate variability and breathing rate (EXPERIMENTAL) ------------------------
+
+PRV_OK = {
+    "status": "ok",
+    "failure_reason": None,
+    "mean_ibi_ms": 834.62,
+    "sdnn_ms": 41.27,
+    "rmssd_ms": 38.94,
+    "pnn50_pct": 21.4,
+    "timing_noise_ms": 1.8,
+    "beats": 72,
+    "intervals_accepted": 69,
+    "intervals_total": 71,
+    "artifact_fraction": 0.028,
+}
+RESP_OK = {
+    "status": "ok",
+    "failure_reason": None,
+    "rate_per_min": 14.86,
+    "am_rate_per_min": 14.9,
+    "fm_rate_per_min": 14.8,
+}
+
+
+def metrics(body: dict) -> dict:
+    return {m["metric_type"]: m for m in body["measurements"]}
+
+
+def test_prv_and_breathing_are_stored_as_experimental(client, user):
+    _, auth = user
+    response = client.post(URL, headers=auth, json=save_payload(prv=PRV_OK, respiration=RESP_OK))
+    assert response.status_code == 201, response.text
+    m = metrics(response.json())
+    assert m["HEART_RATE"]["value_status"] == "ESTIMATED"
+    for metric, value, unit in [
+        ("PRV_MEAN_IBI", 834.6, "ms"),
+        ("PRV_SDNN", 41.3, "ms"),
+        ("PRV_RMSSD", 38.9, "ms"),
+        ("PRV_PNN50", 21.4, "%"),
+        ("RESPIRATORY_RATE", 14.9, "breaths/min"),
+    ]:
+        assert m[metric]["value"] == value and m[metric]["unit"] == unit
+        assert m[metric]["value_status"] == "EXPERIMENTAL"
+        assert m[metric]["signal_source"] == "CAMERA_RPPG"
+    assert "PRV_LF_HF_RATIO" not in m  # frequency-domain PRV is not computed
+
+
+def test_sdnn_without_a_minute_is_unavailable(client, user):
+    _, auth = user
+    prv = {**PRV_OK, "sdnn_ms": None}
+    m = metrics(client.post(URL, headers=auth, json=save_payload(prv=prv)).json())
+    assert m["PRV_SDNN"]["value"] is None and m["PRV_SDNN"]["value_status"] == "UNAVAILABLE"
+    assert m["PRV_RMSSD"]["value_status"] == "EXPERIMENTAL"
+
+
+def test_failed_prv_and_breathing_are_stored_without_values(client, user, db):
+    _, auth = user
+    prv = {
+        **{k: None for k in ("mean_ibi_ms", "sdnn_ms", "rmssd_ms", "pnn50_pct")},
+        "status": "failed",
+        "failure_reason": "timing_noise_too_high",
+        "timing_noise_ms": 9.5,
+        "beats": 70,
+        "intervals_accepted": 68,
+        "intervals_total": 69,
+        "artifact_fraction": 0.01,
+    }
+    resp = {"status": "failed", "failure_reason": "no_respiratory_modulation", "rate_per_min": None}
+    m = metrics(client.post(URL, headers=auth, json=save_payload(prv=prv, respiration=resp)).json())
+    for metric in ("PRV_MEAN_IBI", "PRV_SDNN", "PRV_RMSSD", "PRV_PNN50", "RESPIRATORY_RATE"):
+        assert m[metric]["value"] is None and m[metric]["value_status"] == "UNAVAILABLE"
+    stored = db.scalars(
+        select(PhysiologicalMeasurement).where(PhysiologicalMeasurement.metric_type == MetricType.PRV_RMSSD)
+    ).one()
+    assert stored.details["failure_reason"] == "timing_noise_too_high"
+
+
+def test_dashboard_shows_latest_prv_and_breathing(client, user):
+    _, auth = user
+    client.post(URL, headers=auth, json=save_payload(prv=PRV_OK, respiration=RESP_OK))
+    latest = client.get(f"{URL}/summary", headers=auth).json()["latest_session"]
+    m = {x["metric_type"]: x for x in latest["measurements"]}
+    assert m["PRV_RMSSD"]["value"] == 38.9 and m["RESPIRATORY_RATE"]["value"] == 14.9
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"prv": {**PRV_OK, "rmssd_ms": None}},  # accepted without an index
+        {"prv": {**PRV_OK, "status": "failed", "failure_reason": "too_few_beats"}},  # failed with indices
+        {"prv": {**PRV_OK, "failure_reason": "too_few_beats"}},
+        {"prv": {**PRV_OK, "intervals_accepted": 80}},
+        {"prv": {**PRV_OK, "rmssd_ms": 900.0}},
+        {"prv": {**PRV_OK, "value_status": "MEASURED"}},  # the client cannot choose a label
+        {"respiration": {**RESP_OK, "rate_per_min": None}},
+        {"respiration": {"status": "failed", "failure_reason": "modulations_disagree", "rate_per_min": 15.0}},
+        {"respiration": {**RESP_OK, "rate_per_min": 90.0}},
+        {"prv": {**PRV_OK, "failure_reason": "made_up"}},
+    ],
+)
+def test_rejects_inconsistent_prv_or_breathing(client, user, overrides):
+    _, auth = user
+    assert client.post(URL, headers=auth, json=save_payload(**overrides)).status_code == 422
+
+
+def test_prv_requires_an_accepted_heart_rate(client, user):
+    _, auth = user
+    body = failed_payload(prv=PRV_OK)
+    response = client.post(URL, headers=auth, json=body)
+    assert response.status_code == 422
+    body = failed_payload(respiration=RESP_OK)
+    assert client.post(URL, headers=auth, json=body).status_code == 422

@@ -70,7 +70,7 @@ export function AvailabilityBadge({ status }: { status: Availability }) {
     return (
       <Badge tone="warning">
         <FlaskConical className="h-3 w-3" aria-hidden="true" />
-        Experimental · in development
+        Experimental preview
       </Badge>
     )
   }

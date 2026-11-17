@@ -56,14 +56,19 @@ export function peakProminence(x: ArrayLike<number>, peak: number): number {
   return x[peak] - Math.max(leftMin, rightMin)
 }
 
+/** scipy.signal.find_peaks(x, distance=distance, prominence=minProminence) */
+export function findPeaks(x: ArrayLike<number>, distance: number, minProminence: number): number[] {
+  const spaced = selectByDistance(localMaxima(x), x, distance)
+  return spaced.filter((p) => peakProminence(x, p) >= minProminence)
+}
+
 export function detectPeaks(
   x: ArrayLike<number>,
   fs: number,
   bandHighHz: number,
   minProminence = DEFAULT_MIN_PROMINENCE,
 ): number[] {
-  const spaced = selectByDistance(localMaxima(x), x, peakDistanceSamples(fs, bandHighHz))
-  return spaced.filter((p) => peakProminence(x, p) >= minProminence)
+  return findPeaks(x, peakDistanceSamples(fs, bandHighHz), minProminence)
 }
 
 /** Peak times in seconds from the first sample, parabolically interpolated. */

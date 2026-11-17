@@ -51,6 +51,23 @@ GOOD_WINDOW_SNR_DB = 6.0
 # Accepted camera heart-rate values are ESTIMATED; MEASURED is reserved until
 # the engine is validated against a reference device.
 ACCEPTED_VALUE_STATUS = ValueStatus.ESTIMATED
+# Pulse-rate variability and breathing rate are modules under validation.
+EXPERIMENTAL_VALUE_STATUS = ValueStatus.EXPERIMENTAL
+
+
+def _experimental(
+    metric: MetricType, value: float | None, unit: str, algorithm: str, details: dict, digits: int = 1
+) -> PhysiologicalMeasurement:
+    return PhysiologicalMeasurement(
+        metric_type=metric,
+        value=round(value, digits) if value is not None else None,
+        unit=unit,
+        value_status=EXPERIMENTAL_VALUE_STATUS if value is not None else ValueStatus.UNAVAILABLE,
+        signal_source=SignalSource.CAMERA_RPPG,
+        confidence=None,
+        algorithm=algorithm,
+        details=details,
+    )
 
 
 def _overall_quality(session: MeasurementSession):
@@ -277,6 +294,47 @@ def create_session(
             },
         )
     )
+    if data.prv is not None:
+        p = data.prv
+        details = {
+            "failure_reason": p.failure_reason,
+            "timing_noise_ms": p.timing_noise_ms,
+            "beats": p.beats,
+            "intervals_accepted": p.intervals_accepted,
+            "intervals_total": p.intervals_total,
+            "artifact_fraction": p.artifact_fraction,
+            "note": "Camera pulse-rate variability (PRV); not ECG-derived heart-rate variability (HRV).",
+        }
+        sdnn_details = (
+            details
+            if p.sdnn_ms is not None or p.status == "failed"
+            else {
+                **details,
+                "failure_reason": "insufficient_duration",
+            }
+        )
+        session.measurements += [
+            _experimental(MetricType.PRV_MEAN_IBI, p.mean_ibi_ms, "ms", data.algorithm, details),
+            _experimental(MetricType.PRV_SDNN, p.sdnn_ms, "ms", data.algorithm, sdnn_details),
+            _experimental(MetricType.PRV_RMSSD, p.rmssd_ms, "ms", data.algorithm, details),
+            _experimental(MetricType.PRV_PNN50, p.pnn50_pct, "%", data.algorithm, details),
+        ]
+    if data.respiration is not None:
+        r = data.respiration
+        session.measurements.append(
+            _experimental(
+                MetricType.RESPIRATORY_RATE,
+                r.rate_per_min,
+                "breaths/min",
+                data.algorithm,
+                {
+                    "failure_reason": r.failure_reason,
+                    "am_rate_per_min": r.am_rate_per_min,
+                    "fm_rate_per_min": r.fm_rate_per_min,
+                },
+            )
+        )
+
     windows = data.quality_windows
     session.quality_records.append(
         SignalQualityRecord(

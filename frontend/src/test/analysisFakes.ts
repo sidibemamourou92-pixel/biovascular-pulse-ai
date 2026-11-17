@@ -171,6 +171,35 @@ export function fakeVideo(): HTMLVideoElement {
 }
 
 /** SYNTHETIC analysis whose skin colour carries a pulse at `bpm` (test fixture only). */
+/** Deterministic pseudo-random number in [0, 1) for an integer key (mulberry32 step). */
+function hashNoise(key: number): number {
+  let x = (key + 0x6d2b79f5) | 0
+  x = Math.imul(x ^ (x >>> 15), x | 1)
+  x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+  return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+}
+
+/**
+ * SYNTHETIC pulse with breathing: respiratory sinus arrhythmia (heart-rate
+ * modulation of ±rsaBpm at the breathing rate) and respiratory amplitude
+ * modulation. Software-test fixture only.
+ */
+export function breathingAnalysis(t: number, bpm = 72, breathsPerMin = 15, rsaBpm = 5, am = 0.15): FrameAnalysis {
+  const s = t / 1000
+  const fr = breathsPerMin / 60
+  const phase = 2 * Math.PI * ((bpm / 60) * s - (rsaBpm / 60 / (2 * Math.PI * fr)) * Math.cos(2 * Math.PI * fr * s))
+  const p = Math.sin(phase) * (1 + am * Math.sin(2 * Math.PI * fr * s))
+  // Seeded white noise: periodic test noise can beat with the pulse and mimic breathing.
+  const noise = (channel: number) => 0.03 * (hashNoise(Math.round(t * 10) * 7 + channel) - 0.5)
+  const skin = (k: number) =>
+    stats(140, {
+      meanR: 180 * (1 - 0.006 * 0.33 * p) + k + noise(1),
+      meanG: 130 * (1 - 0.006 * 0.77 * p) + k + noise(2),
+      meanB: 110 * (1 - 0.006 * 0.53 * p) + k + noise(3),
+    })
+  return syntheticAnalysis({ roiStats: { forehead: skin(0), cheekLeft: skin(1), cheekRight: skin(-1) } }, t)
+}
+
 export function pulsingAnalysis(t: number, bpm = 72): FrameAnalysis {
   const p = Math.sin((2 * Math.PI * bpm * t) / 60_000)
   // Deterministic per-channel sensor noise: real channels never vary in lockstep.

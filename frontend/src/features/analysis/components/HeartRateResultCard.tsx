@@ -237,6 +237,7 @@ export function HeartRateResultCard({
                 estimate,
                 result,
                 summary,
+                variability: recording.variability?.[algorithm],
                 startedAt: recording.startedAt,
                 endedAt: recording.endedAt,
               }}

@@ -25,7 +25,7 @@ const FAQ = [
   },
   {
     q: 'Can my employer see my results?',
-    a: 'Not without your explicit consent. Enterprise workspaces are built around aggregated, anonymized statistics. BioVascular Pulse AI does not offer employee surveillance or individual performance scoring.',
+    a: 'No. Organizations only see anonymized group statistics, and only from members who choose to contribute — every figure combines at least five people, and nobody can see who takes part. BioVascular Pulse AI does not offer employee surveillance or individual performance scoring.',
   },
   {
     q: 'What do I need to take a measurement?',

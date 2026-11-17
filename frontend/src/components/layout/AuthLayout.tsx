@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router'
 
 import { Logo } from '@/components/brand/Logo'
 import { PageLoader } from '@/components/ui/Spinner'
-import { useAuth } from '@/lib/auth'
+import { isSafeReturnPath, useAuth } from '@/lib/auth'
 
 const POINTS = [
   { icon: EyeOff, title: 'Video stays on your device', text: 'Signal analysis runs in your browser by default.' },
@@ -18,7 +18,7 @@ export function GuestOnly() {
   if (status === 'loading') return <PageLoader />
   if (status === 'authenticated') {
     const from = (location.state as { from?: string } | null)?.from
-    return <Navigate to={from && from.startsWith('/app') ? from : '/app'} replace />
+    return <Navigate to={from && isSafeReturnPath(from) ? from : '/app'} replace />
   }
   return <Outlet />
 }

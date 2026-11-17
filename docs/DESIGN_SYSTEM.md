@@ -92,6 +92,12 @@ return), `EmptyState`, `Spinner`, `PasswordChecklist`, and the status badges bel
 - Research charts are single-series small multiples (one per channel / algorithm) rather than multi-series
   charts, so no categorical palette is needed; dense series are thinned for display and exported in full.
   Non-default parameters are badged *Exploratory*.
+- Organisation statistics: metric tiles show the median with its interquartile range ("middle half") and a
+  banded contributor count, each with its value-status badge; a suppressed figure says why ("fewer than 5
+  contributors") instead of showing a dash. The weekly trend is a single cyan median line over a 15% cyan
+  interquartile band, with suppressed weeks left as gaps; with fewer than two reported weeks the table is shown
+  instead of a lone point. Department figures are a table on wide screens and a stacked list on phones.
+  Contribution is a deliberate opt-in (statements, tick, button); stopping is one click.
 
 ## Honesty rules for UI copy
 

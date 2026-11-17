@@ -5,7 +5,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { PasswordField, TextField } from '@/components/ui/Field'
 import { errorMessage } from '@/lib/api'
-import { useAuth } from '@/lib/auth'
+import { isSafeReturnPath, useAuth } from '@/lib/auth'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -30,7 +30,7 @@ export function LoginPage() {
     try {
       await login(email.trim(), password)
       const from = (location.state as { from?: string } | null)?.from
-      navigate(from && from.startsWith('/app') ? from : '/app', { replace: true })
+      navigate(from && isSafeReturnPath(from) ? from : '/app', { replace: true })
     } catch (error) {
       setFormError(errorMessage(error))
     } finally {

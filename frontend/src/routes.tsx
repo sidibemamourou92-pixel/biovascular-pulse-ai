@@ -22,6 +22,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <LandingPage /> },
       { path: 'legal/:document', element: <LegalPage /> },
       { path: 'consent', lazy: async () => ({ Component: (await import('@/pages/ConsentPage')).ConsentPage }) },
+      { path: 'join', lazy: async () => ({ Component: (await import('@/pages/JoinPage')).JoinPage }) },
     ],
   },
   {

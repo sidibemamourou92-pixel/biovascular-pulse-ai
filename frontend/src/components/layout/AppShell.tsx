@@ -1,7 +1,6 @@
 import {
   Activity,
   Building2,
-  ClipboardList,
   FileText,
   FlaskConical,
   LayoutDashboard,
@@ -59,7 +58,6 @@ function navigationFor(user: User): { items: NavItem[]; planned: PlannedItem[] }
 
   // Modules on the roadmap are listed but not navigable, so nothing pretends to work.
   const planned: PlannedItem[] = [{ label: 'Reports', icon: FileText }]
-  if (user.environments.includes('ENTERPRISE')) planned.push({ label: 'Organization reports', icon: ClipboardList })
   return { items, planned }
 }
 

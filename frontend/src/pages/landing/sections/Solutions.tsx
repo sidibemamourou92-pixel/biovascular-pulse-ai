@@ -73,19 +73,19 @@ const SOLUTIONS: Solution[] = [
     text: 'Offer contactless wellness measurements across departments while every individual keeps control of their own data.',
     points: [
       'Organization, department and member management',
-      'Aggregated, anonymized statistics and reports',
-      'API access and custom limits',
+      'Anonymized statistics, only from members who opt in, in groups of at least five',
+      'Read-only API access to those statistics',
       'Data-residency preferences per organization',
     ],
     cta: { to: '/register?type=ENTERPRISE', label: 'Create an organization' },
-    status: 'Organization accounts available · reporting in development',
+    status: 'Organization workspace available as a preview · PDF reports in development',
     note: (
       <>
         <ShieldOff className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
         <span>
           <strong className="text-ink">No employee surveillance.</strong> There is no individual performance
-          scoring, and individual results are never visible to an employer without that person&apos;s explicit
-          consent.
+          scoring, and individual results are never shown to an employer. Each member decides whether their results
+          count toward anonymized group statistics.
         </span>
       </>
     ),

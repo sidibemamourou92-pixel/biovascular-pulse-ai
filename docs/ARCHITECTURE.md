@@ -56,15 +56,18 @@ not implemented yet.
 - Roles: `SUPER_ADMIN`, `PERSONAL_USER`, `PROFESSIONAL`, `RESEARCHER`, `ENTERPRISE_ADMIN`, `ENTERPRISE_MEMBER`.
   Self-registration can only create the four non-administrative account types; `SUPER_ADMIN` is created
   with `python -m app.cli create-superadmin`.
-- Environments shown in the UI are derived from the role (`ROLE_ENVIRONMENTS`).
+- Environments shown in the UI are derived from the role (`ROLE_ENVIRONMENTS`), plus `ENTERPRISE` for anyone
+  with an active membership of an enterprise organisation (people join by invitation with their existing
+  account; their role does not change).
 - **Tenant boundary = `organizations.id`.** Organisation-scoped rows carry `organization_id`. All access goes
   through `services/organizations.get_membership`, which requires an ACTIVE membership of the requesting user.
   Non-members get `404` so tenant existence is never disclosed; members without the admin role get `403` on
   admin endpoints.
 - Personal measurements are scoped by the data subject (`measurement_sessions.user_id`). Professional and
-  organisation access paths (phases 7–8) must add consent checks via `consent_records`
-  (`PROFESSIONAL_ACCESS`, `ORGANIZATION_AGGREGATE`) rather than reuse the personal helpers.
-- Tests: `backend/tests/test_tenant_isolation.py`.
+  organisation access paths go through consent checks on `consent_records` (`PROFESSIONAL_ACCESS`,
+  `ORGANIZATION_AGGREGATE`) rather than the personal helpers. No organisation path returns an individual's
+  measurements.
+- Tests: `backend/tests/test_tenant_isolation.py`, `backend/tests/test_enterprise.py`.
 
 ## Data model
 
@@ -315,13 +318,61 @@ against ranges; the defaults are the live-analysis settings and anything else is
 Output: per-algorithm comparison, colour traces, waveforms with motion shading and power spectra as single-
 series small multiples, and exports (signals, windows, beats, parameters JSON). No request is made to the API.
 
+## Enterprise workspace (phase 8, implemented)
+
+Any active member of an organisation sees its workspace; administration (`organization_members.role = ADMIN`)
+manages invitations, members, departments and API keys. Nothing in this workspace gives access to a person's
+measurements, and it contains no per-person scoring.
+
+```
+admin ── POST /organizations/{id}/invitations {email, role, department} ──▶ https://…/join#<token>
+                                        (shown once · SHA-256(token) stored · email encrypted · 14 days)
+invitee ── /join page ── POST /organization-invitations/view {token}            (public: org name, masked email)
+        ── POST /organization-invitations/accept {token}   (signed in, verified email == invited email)
+member  ── PUT /organizations/{id}/contribution {contribute}   → consent_records(ORGANIZATION_AGGREGATE)
+members ── GET /organizations/{id}/statistics?days=30|90|365
+tools   ── GET /org-api/statistics  with header X-API-Key: bvp_<prefix>_<secret>   (statistics:read only)
+```
+
+* **Invitations** are bound to an email address: accepting requires a signed-in account whose *verified*
+  address matches (others get `invitation_email_mismatch`). Re-inviting an address replaces its pending link.
+  Seats are enforced when the organisation's plan sets `limits.seats` (members + pending invitations); plans
+  without a seat limit (the free plan, Enterprise) do not limit them until billing arrives in phase 9.
+* **Members and departments.** Admins change roles and departments and remove members; an organisation always
+  keeps one active admin (`last_org_admin`), and its only member cannot leave (`last_org_member`). Deleting a
+  department clears it from members. Leaving or being removed withdraws the member's contribution consent.
+* **Contribution is opt-in, per member and per organisation.** `ORGANIZATION_AGGREGATE` is granted and withdrawn
+  only by the member (Organization page; it is listed in Settings). The statements shown are stored with the
+  record. Only `PERSONAL` sessions the member saved **after** granting it count; nothing is copied —
+  statistics are computed from the member's own history when viewed, so withdrawal, leaving or deleting the
+  history takes effect immediately. No endpoint reveals who contributes, and the consent's audit entry is not
+  tagged with the organisation (so a future tenant audit view cannot reveal it either).
+* **k-anonymous statistics** (`services/org_statistics.py`, `MIN_GROUP = 5`): each contributor is reduced to
+  their own median per metric, then the group reports median and 25th/75th percentile of those medians — one
+  person counts once however often they measure. Every figure needs at least 5 contributors, per group and per
+  metric (heart rate *Estimated*; RMSSD and breathing *Experimental*), otherwise it is suppressed with an
+  explanation. Groups: the organisation, each department and "No department". Counts are banded (5–9, 10–19,
+  …) so their changes do not reveal when one person starts or stops; periods are fixed (30/90/365 days) to
+  limit differencing; the weekly heart-rate trend applies the same rule per week. Residual risk: an admin who
+  repeatedly moves people between departments can try to difference a department's figures; department
+  changes are audited, and figures remain medians over ≥ 5 people.
+* **API keys**: `bvp_<10-char prefix>_<secret>`; the prefix (lookup) and SHA-256 of the whole key are stored,
+  the key is shown once. Single scope `statistics:read`, optional expiry, at most 20 active per organisation,
+  revocable; 60 requests/min per key plus a per-IP limit; `last_used_at` (1-minute granularity). The key goes
+  in the `X-API-Key` header only — a key in the query string is refused, and query strings are dropped from
+  both Uvicorn's and Nginx's access logs (`QueryStringRedactionFilter`, Nginx `log_format privacy`), so a key
+  sent there by mistake is not logged. A key cannot call any other endpoint.
+* **Audit:** invitation created/revoked, member joined/updated/removed/left, department created/updated/deleted,
+  API key created/revoked.
+
 ## Security controls
 
 | Control | Where |
 |---|---|
 | Security headers, CSP (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`), `Permissions-Policy: camera=(self)` | `infra/nginx/snippets/security-headers.conf`, API middleware |
 | Rate limiting | Nginx (`/api/` burst), app-level per-IP and per-account (`app/core/rate_limit.py`, Redis in Compose) |
-| Audit log | `app/services/audit.py` — auth events, profile changes, deletions; IPs truncated (/24, /48) |
+| Audit log | `app/services/audit.py` — auth events, profile changes, deletions, consents, organisation administration; IPs truncated (/24, /48) |
+| Secrets never in URLs | Consent/invitation tokens in URL fragments and JSON bodies; API keys in a header; query strings dropped from Uvicorn and Nginx access logs |
 | Input validation | Pydantic schemas; uniform 422 envelope with per-field details |
 | Secure configuration | `Settings._validate_secure_configuration` blocks insecure staging/production start-up |
 | Containers | Non-root backend user, unprivileged Nginx image, DB bound to localhost |

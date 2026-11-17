@@ -9,8 +9,8 @@
 | 5 | Heart rate and signal quality (spectral estimate, peak detection, confidence, explicit failure) | ✅ Complete (Preview · values *Estimated*) |
 | 6 | PRV (experimental) and respiratory estimate (experimental) | ✅ Complete (*Experimental*) |
 | 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | ✅ Complete (Preview) |
-| 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | Next |
-| 9 | Subscriptions & billing provider, PDF reports, administration | Planned |
+| 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | ✅ Complete (Preview) |
+| 9 | Subscriptions & billing provider, PDF reports, administration | Next |
 | 10 | Security hardening, retention jobs, data export, load testing, deployment | Planned |
 
 ## Phase 3 outcome
@@ -100,7 +100,41 @@
   sidebar's grid column; CSV status column naming; PRV and breathing could never be reported for 30 s
   recordings (~29.9 s of signal vs. a 30 s minimum → minimum now 25 s).
 
-## Phase 8 entry notes
+## Phase 8 outcome
+
+- **Organisation workspace:** email-bound invitations (link shown once, token in the URL fragment, verified
+  matching email required), roles and departments with last-admin protection, removal and leaving, seat limits
+  where the plan defines them.
+- **Opt-in contribution** per member and organisation (`ORGANIZATION_AGGREGATE`), counting only sessions saved
+  afterwards; nobody in the organisation can see who contributes.
+- **k-anonymous statistics:** per-person medians, then median and interquartile range; minimum 5 contributors
+  per group, metric and week; banded counts; fixed periods; department breakdown; weekly heart-rate trend.
+- **API keys** (shown once, hashed, `statistics:read` only, expiry, revocation, per-key rate limit) and the
+  external `GET /api/v1/org-api/statistics` endpoint.
+- **Verified** in Chromium in development and behind Nginx with the production CSP, using synthetic test
+  sessions only (9 members, 7 contributors, departments of 6 and 2): Legal (2 contributors) and "No
+  department" suppressed, Operations and the organisation reported; median of per-person medians as expected;
+  a non-contributor's sessions and sessions recorded before opting in excluded; opting out took effect
+  immediately; the browser join flow (sign in → back to the invitation → join → opt in); API key reads exactly
+  the workspace figures, refused without the header, in a query string, after revocation and on any other
+  endpoint; no invitation token or key in backend or Nginx logs; no third-party requests; no horizontal
+  scrolling at 390 px.
+- **Found and fixed:** per-metric contributor counts were exact while group counts were banded (now banded);
+  a key sent in a query string was refused but written to the access log (query strings are now dropped from
+  both logs); a single reported week drew a lone point (the table is shown until two weeks exist).
+
+## Phase 9 entry notes
+
+- Payment provider behind `PaymentProvider` (checkout, webhooks with signature verification, customer portal);
+  secrets only in server configuration. Seat counts and API access then follow the purchased plan.
+- Branded PDF reports (personal, participant, organisation statistics), generated without individual data for
+  organisations.
+- Platform administration for `SUPER_ADMIN` (accounts, organisations, plans, audit log search), with the same
+  rule that organisation contribution is never exposed.
+- Still open: organisation-owned participants and research participants (RESEARCH_USE consent), and validation
+  against reference datasets.
+
+## Phase 8 entry notes (historical)
 
 - Enterprise: departments, member invitations, roles; aggregated and anonymised statistics only (minimum group
   size, no individual results without the member's own consent), API keys with scopes and rate limits.

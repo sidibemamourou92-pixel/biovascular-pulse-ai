@@ -112,3 +112,13 @@ export function useAuth(): AuthContextValue {
 export function useOptionalUser(): User | null {
   return useContext(AuthContext)?.user ?? null
 }
+
+/** The auth context when rendered inside <AuthProvider>, otherwise null (public pages in isolated tests). */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext)
+}
+
+/** Where sign-in may return to: in-app pages, and an invitation link (its token lives in the fragment). */
+export function isSafeReturnPath(path: string): boolean {
+  return /^\/app(\/|\?|$)/.test(path) || /^\/join#[A-Za-z0-9_-]+$/.test(path)
+}

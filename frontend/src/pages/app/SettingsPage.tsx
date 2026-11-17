@@ -20,6 +20,7 @@ import {
   CONSENTS_QUERY_KEY,
   fetchConsents,
   withdrawStorageConsent,
+  type ConsentRecord,
   type ConsentType,
 } from '@/features/analysis/measurementApi'
 import type { MessageResponse, SessionInfo, Subscription, User } from '@/types/api'
@@ -256,6 +257,13 @@ function SessionsCard() {
 const CONSENT_LABEL: Partial<Record<ConsentType, string>> = {
   TERMS_AND_PRIVACY: 'Terms of service and privacy policy',
   CLOUD_MEASUREMENT_STORAGE: 'Storing derived measurements in my account',
+  ORGANIZATION_AGGREGATE: 'Contributing to anonymised organisation statistics',
+}
+
+function consentLabel(c: ConsentRecord): string {
+  if (c.consent_type === 'ORGANIZATION_AGGREGATE' && c.organization_name)
+    return `Contributing to ${c.organization_name}'s anonymised statistics`
+  return CONSENT_LABEL[c.consent_type] ?? c.consent_type
 }
 
 function ConsentsCard() {
@@ -287,10 +295,18 @@ function ConsentsCard() {
             {consents.data.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <span>
-                  <span className="font-medium">{CONSENT_LABEL[c.consent_type] ?? c.consent_type}</span>
+                  <span className="font-medium">{consentLabel(c)}</span>
                   <span className="block text-xs text-muted">
                     Given {formatDateTime(c.granted_at)} · policy {c.policy_version}
                     {c.withdrawn_at && ` · withdrawn ${formatDateTime(c.withdrawn_at)}`}
+                    {c.consent_type === 'ORGANIZATION_AGGREGATE' && c.active && (
+                      <>
+                        {' · '}
+                        <Link to="/app/organization" className="text-cyan underline-offset-2 hover:underline">
+                          change on the Organization page
+                        </Link>
+                      </>
+                    )}
                   </span>
                 </span>
                 <Badge tone={c.active ? 'green' : 'neutral'}>{c.active ? 'Active' : 'Withdrawn'}</Badge>

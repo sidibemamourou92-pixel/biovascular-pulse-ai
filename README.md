@@ -11,19 +11,20 @@ environments.
 
 ## Status
 
-Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–7 are complete:**
+Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–8 are complete:**
 the SaaS foundation, in-browser webcam acquisition with face tracking, pulse-waveform extraction (GREEN,
 CHROM, POS, ICA), **heart-rate estimation with signal-quality assessment** — reported as *Estimated* with a
 confidence, or as an explicit failure with no value — and **experimental pulse-rate variability (PRV) and
 breathing rate**, each reported only when its own quality gates pass — plus a **professional workspace**
-(participants who give and withdraw their own consent through a private link) and a **research workspace**
-(local re-analysis with adjustable parameters). No value has yet been validated against a reference device;
-camera PRV is never presented as ECG-derived HRV.
+(participants who give and withdraw their own consent through a private link), a **research workspace**
+(local re-analysis with adjustable parameters) and an **enterprise workspace** (invitations, departments,
+opt-in contribution to k-anonymous statistics, read-only API keys). No value has yet been validated against a
+reference device; camera PRV is never presented as ECG-derived HRV.
 
 | Area | State |
 |---|---|
 | Architecture, Docker, Nginx, CI | ✅ Done |
-| Database schema (20 tables) + Alembic migrations | ✅ Done |
+| Database schema (21 tables) + Alembic migrations | ✅ Done |
 | Authentication: register, login, logout, refresh rotation, email verification, password reset/change, session management | ✅ Done |
 | Role-based access control (6 roles) and multi-tenant isolation | ✅ Done (tested) |
 | Landing page (13 sections), legal pages (drafts) | ✅ Done |
@@ -36,7 +37,8 @@ camera PRV is never presented as ECG-derived HRV.
 | PRV (mean IBI, SDNN, RMSSD, pNN50) with beat-timing-noise gate and noise floor; breathing rate from pulse amplitude and interval modulation (both must agree and exceed timing noise); interval chart, beats CSV, consented saving | ✅ Phase 6 (*Experimental*) |
 | Professional workspace: participants (pseudonymous codes, encrypted identifiers), private consent links (participant gives / withdraws consent; withdrawal deletes their data), measuring participants, history, session comparison, CSV export, printable reports | ✅ Phase 7 (Preview) |
 | Research workspace: re-analysis of the last recording or an imported samples file in the browser, adjustable parameters, colour traces, waveforms and spectra per algorithm, comparison table, exports | ✅ Phase 7 (Preview) |
-| Enterprise workspace, branded PDF reports, billing | ⏳ Phases 8–9 |
+| Enterprise workspace: email-bound invitations, roles, departments, members' opt-in contribution, anonymised statistics (per-person medians, groups of at least 5, banded counts, department breakdown, weekly trend), read-only API keys and external statistics endpoint | ✅ Phase 8 (Preview) |
+| Branded PDF reports, billing provider, platform administration | ⏳ Phase 9 |
 
 ## Tech stack
 
@@ -111,7 +113,7 @@ make test        # backend (pytest, PostgreSQL) + frontend (Vitest)
 make lint        # ruff + eslint + tsc
 ```
 
-- **Backend (270 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
+- **Backend (290 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
   measurement scoping, database integrity constraints (an `UNAVAILABLE` value cannot carry a number),
   encryption at rest, migration integrity; the signal engine (filters vs. SciPy, detrending, resampling,
   illumination compensation, motion detection, each algorithm's validation and recovery of synthetic pulses
@@ -125,16 +127,21 @@ make lint        # ruff + eslint + tsc
   breathing always *Experimental* — rejected fields, plan limit, privacy), consent withdrawal, and the
   professional workspace (role guard, ownership, encryption at rest, no data or saving without the
   participant's consent, full consent-link lifecycle incl. expiry, replacement and withdrawal-deletes-data,
-  export, deletion).
+  export, deletion), and the enterprise workspace (invitation lifecycle and email binding, seats, last-admin
+  protection, departments, opt-in contribution invisible to admins, suppression below 5 contributors per
+  group and metric, per-person medians, sessions before opting in excluded, API key hashing, scope, expiry,
+  revocation and tenant scoping, query strings dropped from access logs).
   Tests require PostgreSQL at `TEST_DATABASE_URL` (default `…/biovascular_test`, created automatically by
   the Compose database). **The test database is wiped on every run.**
-- **Frontend (220 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
+- **Frontend (235 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
   page, pricing, contact form, dashboard states; camera errors and permission handling, landmark geometry,
   skin-region pixel statistics, quality rules (poor lighting, movement, low FPS, partial / no / multiple
   faces), acquisition verdicts, the capture state machine, live and recorded heart rate, PRV and breathing
   card, saving with consent, consent withdrawal, the worker's third-party request guard, the professional
   workspace and consent page (token never in a URL path), saving to a participant record, the research
-  workspace (samples-file round trip, parameter validation, no network use); and
+  workspace (samples-file round trip, parameter validation, no network use), the organization workspace
+  (opt-in, suppressed and reported statistics, invitations, members, departments, API keys shown once) and the
+  invitation page (token never in a URL path, sign-in returns to the invitation); and
   **cross-validation of the browser signal, heart-rate, PRV and breathing library against the Python/SciPy
   engine** on shared fixtures (`make fixtures` regenerates them). Calibrations are reproducible with
   `backend/scripts/calibrate_snr_threshold.py` and `backend/scripts/validate_prv_respiration.py`.
@@ -146,9 +153,10 @@ Any physiological values in tests are synthetic fixtures for software testing on
 ```
 backend/            FastAPI application
   app/core/         config, security, rate limiting, errors, request context
-  app/models/       SQLAlchemy models (20 tables)
+  app/models/       SQLAlchemy models (21 tables)
   app/schemas/      Pydantic request/response models
-  app/services/     domain logic (auth, users, measurements, organizations, billing, email, audit)
+  app/services/     domain logic (auth, users, measurements, participants, organizations, org statistics,
+                    API keys, billing, email, audit)
   app/signal/       rPPG reference engine (filters, preprocessing, motion, algorithms/, pipeline)
   app/api/v1/       REST routers
   alembic/          migrations (schema + plan catalogue seed)
@@ -157,7 +165,8 @@ backend/            FastAPI application
 frontend/           React SPA
   src/components/   design system (ui/), layouts, dashboard widgets, brand
   src/features/analysis/  camera, vision worker, quality checks, traces, signal/ (browser rPPG engine)
-  src/pages/        landing, auth, app (dashboard/analysis/settings/organization), legal
+  src/features/{professional,research,organization}/  workspaces (API clients, components)
+  src/pages/        landing, auth, app (dashboard/analysis/settings/organization/…), consent & join, legal
   src/lib/          API client, auth context, formatting, date ranges
 infra/nginx/        reverse proxy, security headers (CSP), TLS example
 docs/               architecture, design system, roadmap
@@ -180,5 +189,9 @@ docs/               architecture, design system, roadmap
 - Participants consent for themselves through a private link whose token lives in the URL fragment and request
   bodies only (never in a URL path, so never in server or proxy logs; stored as a SHA-256 hash). Professionals
   see a participant's data only while that consent is active; withdrawal deletes it.
+- Organisations never see individual results. Members choose whether their saved results count toward
+  anonymised statistics (only from that moment on); every figure combines at least 5 contributors, and nobody
+  in the organisation can see who contributes. API keys are shown once, stored hashed, read statistics only,
+  and go in a header; query strings are dropped from the Uvicorn and Nginx access logs.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.

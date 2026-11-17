@@ -27,6 +27,9 @@ export interface ConsentRecord {
   granted_at: string
   withdrawn_at: string | null
   active: boolean
+  /** For consents given to an organisation (contribution to its anonymised statistics). */
+  organization_id?: string | null
+  organization_name?: string | null
 }
 
 export const CONSENTS_QUERY_KEY = ['users', 'me', 'consents'] as const

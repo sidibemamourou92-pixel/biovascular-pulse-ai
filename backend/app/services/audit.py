@@ -47,6 +47,17 @@ class AuditAction:
     ORG_DEPARTMENT_DELETED = "organization.department_deleted"
     ORG_API_KEY_CREATED = "organization.api_key_created"
     ORG_API_KEY_REVOKED = "organization.api_key_revoked"
+    BILLING_CHECKOUT_STARTED = "billing.checkout_started"
+    BILLING_PORTAL_OPENED = "billing.portal_opened"
+    BILLING_SUBSCRIPTION_SYNCED = "billing.subscription_synced"
+    REPORT_GENERATED = "report.generated"
+    ADMIN_USER_SUSPENDED = "admin.user_suspended"
+    ADMIN_USER_REACTIVATED = "admin.user_reactivated"
+    ADMIN_ORGANIZATION_SUSPENDED = "admin.organization_suspended"
+    ADMIN_ORGANIZATION_REACTIVATED = "admin.organization_reactivated"
+    ADMIN_SUBSCRIPTION_ASSIGNED = "admin.subscription_assigned"
+    ADMIN_SUBSCRIPTION_ENDED = "admin.subscription_ended"
+    ADMIN_CONTACT_HANDLED = "admin.contact_handled"
 
 
 def record_audit(

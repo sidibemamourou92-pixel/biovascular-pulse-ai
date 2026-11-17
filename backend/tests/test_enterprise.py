@@ -526,7 +526,18 @@ def test_statistics_days_are_restricted_and_members_can_view(client, db, org):
 # --- API keys ----------------------------------------------------------------------------------------
 
 
+def _with_api_access(db, org_id: str) -> None:
+    """API access follows the plan (phase 9): give the organisation a contract plan that includes it."""
+    from app.services.billing import assign_manual_subscription
+
+    admin = db.scalar(select(User).where(User.role == UserRole.ENTERPRISE_ADMIN).limit(1))
+    assign_manual_subscription(
+        db, admin, uuid.UUID(org_id), plan_code="TEAM", seats=20, current_period_end=None, request=None
+    )
+
+
 def test_api_key_lifecycle(client, db, org):
+    _with_api_access(db, org["id"])
     created = client.post(
         f"{API}/{org['id']}/api-keys", headers=org["auth"], json={"name": "BI dashboard", "expires_in_days": 30}
     )
@@ -567,9 +578,11 @@ def test_api_key_lifecycle(client, db, org):
 
 
 def test_expired_api_key_and_tenant_scoping(client, db, org):
+    _with_api_access(db, org["id"])
     key = client.post(f"{API}/{org['id']}/api-keys", headers=org["auth"], json={"name": "k"}).json()
     other = register(client, "admin@other.example.com", account_type="ENTERPRISE", organization_name="Other")
     other_org = other["user"]["memberships"][0]["organization_id"]
+    _with_api_access(db, other_org)
     other_key = client.post(f"{API}/{other_org}/api-keys", headers=bearer(other), json={"name": "k"}).json()
     assert (
         client.get("/api/v1/org-api/statistics", headers={"X-API-Key": other_key["key"]}).json()["organization_name"]

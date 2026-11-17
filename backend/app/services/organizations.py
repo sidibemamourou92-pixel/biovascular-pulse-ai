@@ -17,8 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationFailedError
 from app.core.security import generate_opaque_token, hash_token
-from app.models.billing import Subscription
-from app.models.enums import ConsentType, OrgMemberRole, OrgMemberStatus, SubscriptionStatus
+from app.models.enums import ConsentType, OrgMemberRole, OrgMemberStatus
 from app.models.organization import Department, Organization, OrganizationInvitation, OrganizationMember
 from app.models.professional import ConsentRecord
 from app.models.user import User
@@ -34,6 +33,7 @@ from app.schemas.organization import (
     MemberUpdate,
     OrganizationOut,
 )
+from app.services import plans
 from app.services.audit import AuditAction, record_audit
 from app.services.email import EmailMessage, send_email_safely
 
@@ -70,6 +70,7 @@ def _org_out(db: Session, org: Organization, my_role: OrgMemberRole) -> Organiza
     department_count = db.scalar(
         select(func.count()).select_from(Department).where(Department.organization_id == org.id)
     )
+    limits, limits_plan = plans.organization_limits(db, org.id)
     return OrganizationOut(
         id=org.id,
         name=org.name,
@@ -80,6 +81,9 @@ def _org_out(db: Session, org: Organization, my_role: OrgMemberRole) -> Organiza
         my_role=my_role,
         member_count=member_count or 0,
         department_count=department_count or 0,
+        plan_name=limits_plan.plan.name if limits_plan else None,
+        pdf_reports=limits.get("pdf_reports") is True,
+        api_access=limits.get("api_access") is True,
     )
 
 
@@ -130,20 +134,10 @@ def list_members(db: Session, user_id: uuid.UUID, organization_id: uuid.UUID) ->
 
 # --- seats -----------------------------------------------------------------------------
 
-_LIVE_SUBSCRIPTION = (SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE)
-
 
 def seat_limit(db: Session, organization_id: uuid.UUID) -> int | None:
-    """Seats allowed by the organisation's plan; ``None`` when the plan sets no limit."""
-    subscription = db.scalar(
-        select(Subscription)
-        .where(Subscription.organization_id == organization_id, Subscription.status.in_(_LIVE_SUBSCRIPTION))
-        .order_by(Subscription.created_at.desc())
-    )
-    if subscription is None:
-        return None
-    seats = subscription.plan.limits.get("seats")
-    return int(seats) if seats is not None else None
+    """Seats allowed by the organisation's current plan; ``None`` when the plan sets no limit."""
+    return plans.organization_seat_limit(db, organization_id)
 
 
 def _pending_invitations(db: Session, organization_id: uuid.UUID) -> list[OrganizationInvitation]:
@@ -250,7 +244,9 @@ def create_invitation(
     limit = seat_limit(db, organization_id)
     if limit is not None and _active_member_count(db, organization_id) + len(pending) - len(replaced) >= limit:
         raise ForbiddenError(
-            f"Your plan allows {limit} seats, counting members and pending invitations.", code="seat_limit_reached"
+            f"Your plan allows {limit} seats, counting members and pending invitations. "
+            "An administrator can add seats on the Plan tab.",
+            code="seat_limit_reached",
         )
     for previous in replaced:
         previous.revoked_at = now
@@ -381,6 +377,13 @@ def accept_invitation(db: Session, user: User, token: str, *, request: Request |
     )
     if membership is not None and membership.status == OrgMemberStatus.ACTIVE:
         raise ConflictError("You are already a member of this organisation.", code="already_member")
+    limit = seat_limit(db, org.id)
+    if limit is not None and _active_member_count(db, org.id) >= limit:
+        # Possible after the plan's seats were reduced while the invitation was pending.
+        raise ForbiddenError(
+            "This organisation has no free seat at the moment. Ask its administrator to add seats.",
+            code="seat_limit_reached",
+        )
     if membership is None:
         membership = OrganizationMember(organization_id=org.id, user_id=user.id)
         db.add(membership)

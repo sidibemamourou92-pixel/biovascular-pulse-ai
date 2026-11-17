@@ -8,11 +8,12 @@ service refuses to boot with insecure defaults.
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Development-only default. Staging/production refuse to start with it.
 _INSECURE_DEV_SECRET = "dev-insecure-secret-change-me-0123456789abcdef"  # noqa: S105
@@ -78,9 +79,29 @@ class Settings(BaseSettings):
     rate_limit_backend: Literal["memory", "redis"] = "memory"
     redis_url: str | None = None
 
+    # -------------------------------------------------------------- billing
+    # "none" disables self-service purchases (plans can still be assigned by a platform
+    # administrator). Provider secrets come only from the environment and are never sent to
+    # the browser.
+    payment_provider: Literal["none", "stripe"] = "none"
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    # Price identifiers per plan and interval, as JSON: {"PERSONAL:MONTH": "price_...", ...}.
+    stripe_prices: Annotated[dict[str, str], NoDecode] = {}
+    stripe_api_base: str = "https://api.stripe.com"
+    stripe_webhook_tolerance_seconds: int = 300
+
     # ------------------------------------------------------------- privacy
     # Version of the terms/privacy policy a user accepts at registration.
     policy_version: str = "2026-11-draft"
+
+    @field_validator("stripe_prices", mode="before")
+    @classmethod
+    def _parse_prices(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip()
+            return json.loads(value) if value else {}
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -106,6 +127,16 @@ class Settings(BaseSettings):
             problems.append("EMAIL_BACKEND must not be 'console'")
         if self.rate_limit_backend == "redis" and not self.redis_url:
             problems.append("REDIS_URL is required when RATE_LIMIT_BACKEND=redis")
+        if self.payment_provider == "stripe":
+            key = self.stripe_secret_key.get_secret_value() if self.stripe_secret_key else ""
+            if not key.startswith(("sk_", "rk_")):
+                problems.append("STRIPE_SECRET_KEY must be set to a Stripe secret or restricted key")
+            elif self.is_production and key.startswith(("sk_test_", "rk_test_")):
+                problems.append("STRIPE_SECRET_KEY must be a live-mode key in production")
+            if not self.stripe_webhook_secret or not self.stripe_webhook_secret.get_secret_value().startswith("whsec_"):
+                problems.append("STRIPE_WEBHOOK_SECRET must be set (whsec_...)")
+            if not self.stripe_api_base.startswith("https://"):
+                problems.append("STRIPE_API_BASE must use https")
         if problems:
             raise ValueError("Insecure configuration for %s: %s" % (self.environment, "; ".join(problems)))
         return self

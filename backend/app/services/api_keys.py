@@ -22,6 +22,7 @@ from app.core.security import hash_token, tokens_equal
 from app.models.organization import ApiKey, Organization
 from app.models.user import User
 from app.schemas.organization import ApiKeyCreate, ApiKeyCreatedOut, ApiKeyOut
+from app.services import plans
 from app.services.audit import AuditAction, record_audit
 from app.services.organizations import require_org_admin
 
@@ -53,10 +54,19 @@ def list_keys(db: Session, user: User, organization_id: uuid.UUID) -> list[ApiKe
     return [_out(k) for k in keys]
 
 
+def _require_api_access(db: Session, organization_id: uuid.UUID) -> None:
+    if not plans.organization_has(db, organization_id, "api_access"):
+        raise ForbiddenError(
+            "API access is not included in this organisation's plan. An administrator can upgrade it on the Plan tab.",
+            code="plan_upgrade_required",
+        )
+
+
 def create_key(
     db: Session, user: User, organization_id: uuid.UUID, data: ApiKeyCreate, *, request: Request | None
 ) -> ApiKeyCreatedOut:
     require_org_admin(db, user.id, organization_id)
+    _require_api_access(db, organization_id)
     now = datetime.now(UTC)
     active = db.scalars(
         select(ApiKey).where(ApiKey.organization_id == organization_id, ApiKey.revoked_at.is_(None))
@@ -132,6 +142,7 @@ def authenticate(db: Session, raw: str | None, scope: str) -> ApiKey:
         raise invalid
     if scope not in key.scopes:
         raise ForbiddenError("This API key does not have the required scope.", code="insufficient_scope")
+    _require_api_access(db, key.organization_id)
     if key.last_used_at is None or now - key.last_used_at >= _LAST_USED_GRANULARITY:
         key.last_used_at = now
     return key

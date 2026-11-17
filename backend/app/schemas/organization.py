@@ -21,6 +21,10 @@ class OrganizationOut(ApiModel):
     my_role: OrgMemberRole
     member_count: int
     department_count: int
+    # Features of the organisation's current plan.
+    plan_name: str | None = None
+    pdf_reports: bool = False
+    api_access: bool = False
 
 
 class MemberOut(ApiModel):

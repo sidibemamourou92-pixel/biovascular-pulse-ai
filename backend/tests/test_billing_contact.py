@@ -3,7 +3,7 @@ from tests.conftest import bearer, register
 
 def test_public_plan_catalogue(client):
     plans = client.get("/api/v1/plans").json()
-    assert [p["code"] for p in plans] == ["FREE", "PERSONAL", "PREMIUM", "PROFESSIONAL", "ENTERPRISE"]
+    assert [p["code"] for p in plans] == ["FREE", "PERSONAL", "PREMIUM", "PROFESSIONAL", "TEAM", "ENTERPRISE"]
     enterprise = plans[-1]
     assert enterprise["price_monthly_cents"] is None  # custom pricing
     assert plans[0]["limits"]["sessions_per_month"] == 10

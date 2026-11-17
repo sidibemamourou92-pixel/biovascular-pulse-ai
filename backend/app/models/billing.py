@@ -86,4 +86,20 @@ class PaymentTransaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Idempotency key for webhook processing.
     provider_event_id: Mapped[str | None] = mapped_column(sa.String(255), unique=True)
     description: Mapped[str | None] = mapped_column(sa.String(255))
+    # Provider-hosted invoice page, shown only to the subscriber.
+    invoice_url: Mapped[str | None] = mapped_column(sa.String(1000))
     occurred_at: Mapped[datetime]
+
+
+class BillingEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Every verified provider webhook event, once: the unique event id makes processing idempotent."""
+
+    __tablename__ = "billing_events"
+
+    provider: Mapped[str] = mapped_column(sa.String(32))
+    event_id: Mapped[str] = mapped_column(sa.String(255))
+    event_type: Mapped[str] = mapped_column(sa.String(100))
+    # What processing did: "applied", "ignored: <reason>", …
+    outcome: Mapped[str] = mapped_column(sa.String(255))
+
+    __table_args__ = (sa.UniqueConstraint("provider", "event_id", name="uq_billing_events_provider_event"),)

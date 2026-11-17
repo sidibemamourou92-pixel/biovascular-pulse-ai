@@ -1,7 +1,7 @@
 """Import every model so that ``Base.metadata`` is complete (used by Alembic)."""
 
 from app.db.base import Base
-from app.models.billing import PaymentTransaction, Subscription, SubscriptionPlan
+from app.models.billing import BillingEvent, PaymentTransaction, Subscription, SubscriptionPlan
 from app.models.measurement import MeasurementSession, PhysiologicalMeasurement, SignalQualityRecord
 from app.models.misc import AuditLog, ContactRequest, GeneratedReport
 from app.models.organization import ApiKey, Department, Organization, OrganizationInvitation, OrganizationMember
@@ -13,6 +13,7 @@ __all__ = [
     "AuditLog",
     "AuthToken",
     "Base",
+    "BillingEvent",
     "ConsentRecord",
     "ContactRequest",
     "Department",

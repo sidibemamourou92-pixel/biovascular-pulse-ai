@@ -15,7 +15,8 @@ from sqlalchemy import select, text
 
 from app.core.security import hash_password, validate_password_strength
 from app.db.session import SessionLocal
-from app.models.enums import UserRole
+from app.models.billing import Subscription, SubscriptionPlan
+from app.models.enums import SubscriptionStatus, UserRole
 from app.models.user import User
 from app.services.auth import utcnow
 
@@ -34,15 +35,19 @@ def create_superadmin(email: str, name: str) -> int:
         if db.scalar(select(User.id).where(User.email == email)):
             print(f"A user with email {email} already exists.", file=sys.stderr)
             return 1
-        db.add(
-            User(
-                email=email,
-                full_name=name,
-                hashed_password=hash_password(password),
-                role=UserRole.SUPER_ADMIN,
-                email_verified_at=utcnow(),
-            )
+        user = User(
+            email=email,
+            full_name=name,
+            hashed_password=hash_password(password),
+            role=UserRole.SUPER_ADMIN,
+            email_verified_at=utcnow(),
         )
+        db.add(user)
+        db.flush()
+        # Like every account, start on the Free plan (the app reads the current plan everywhere).
+        free = db.scalar(select(SubscriptionPlan).where(SubscriptionPlan.code == "FREE"))
+        if free is not None:
+            db.add(Subscription(plan_id=free.id, user_id=user.id, status=SubscriptionStatus.ACTIVE))
         db.commit()
     print(f"Super administrator {email} created.")
     return 0

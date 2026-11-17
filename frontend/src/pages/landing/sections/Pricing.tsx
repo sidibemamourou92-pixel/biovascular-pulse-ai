@@ -16,6 +16,8 @@ import { Section, SectionHeading } from '../shared'
 type Interval = 'month' | 'year'
 
 function planCta(plan: Plan): { to: string; label: string; note?: string } {
+  const online = (plan.purchasable?.length ?? 0) > 0
+  const offline = 'Online payments are not enabled yet.'
   switch (plan.code) {
     case 'FREE':
       return { to: '/register', label: 'Start Free Analysis' }
@@ -23,12 +25,24 @@ function planCta(plan: Plan): { to: string; label: string; note?: string } {
       return {
         to: '/register?type=PROFESSIONAL',
         label: 'Create pro account',
-        note: 'Starts on Free until billing opens.',
+        note: online ? 'Then choose Professional under Settings › Subscription.' : `Starts on Free. ${offline}`,
+      }
+    case 'TEAM':
+      return {
+        to: '/register?type=ENTERPRISE',
+        label: 'Create an organization',
+        note: online ? 'Then choose seats on the organization’s Plan tab.' : `Starts on Free (10 members). ${offline}`,
       }
     case 'ENTERPRISE':
       return { to: '/?topic=SALES#contact', label: 'Contact sales' }
     default:
-      return { to: '/register', label: 'Start on Free', note: 'Upgrade when paid plans open.' }
+      return online
+        ? {
+            to: '/app/settings?tab=subscription',
+            label: `Get ${plan.name}`,
+            note: 'Sign in or create a free account, then choose the plan.',
+          }
+        : { to: '/register', label: 'Start on Free', note: offline }
   }
 }
 
@@ -44,7 +58,11 @@ function PlanPrice({ plan, interval }: { plan: Plan; interval: Interval }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <span className="font-display text-4xl font-semibold">{formatPrice(cents, plan.currency)}</span>
-      {cents > 0 && <span className="text-sm text-muted">/ {interval}</span>}
+      {cents > 0 && (
+        <span className="text-sm text-muted">
+          {plan.limits.seat_based ? '/ seat ' : ''}/ {interval}
+        </span>
+      )}
       {monthsSaved > 0 && (
         <span className="rounded-full bg-green/10 px-2 py-0.5 text-xs font-medium text-green">
           {monthsSaved} months free
@@ -110,7 +128,7 @@ export function Pricing() {
             {errorMessage(plans.error)}
           </Alert>
         ) : (
-          <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
+          <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             {plans.data.map((plan) => {
               const cta = planCta(plan)
               const featured = plan.code === 'FREE'
@@ -156,7 +174,10 @@ export function Pricing() {
         )}
       </div>
       <p className="mt-8 text-center text-sm text-muted">
-        Prices in USD, excluding applicable taxes. Paid plans are not yet available for purchase.
+        Prices in USD, excluding applicable taxes.{' '}
+        {plans.data?.some((p) => (p.purchasable?.length ?? 0) > 0)
+          ? 'Payments are handled by our payment provider; cancel at any time.'
+          : 'Online payments are not enabled yet; organizations can ask us for a contract plan.'}
       </p>
     </Section>
   )

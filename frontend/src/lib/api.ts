@@ -108,8 +108,8 @@ export interface RequestOptions {
   /** Send the client header required by cookie-authenticated endpoints. */
   clientHeader?: boolean
   signal?: AbortSignal
-  /** Parse the body as JSON (default) or return it as text (e.g. CSV downloads). */
-  responseType?: 'json' | 'text'
+  /** Parse the body as JSON (default), or return it as text (CSV) or a Blob (PDF). */
+  responseType?: 'json' | 'text' | 'blob'
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -152,6 +152,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (!response.ok) throw await parseError(response)
   if (response.status === 204) return undefined as T
   if (responseType === 'text') return (await response.text()) as T
+  if (responseType === 'blob') return (await response.blob()) as T
   return (await response.json()) as T
 }
 
@@ -166,6 +167,22 @@ export const api = {
     apiRequest<T>(path, { ...options, method: 'PUT', body }),
   delete: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'DELETE', body }),
+}
+
+/** Fetch an authenticated file (e.g. a PDF report) and hand it to the browser as a download. */
+export async function downloadFile(path: string, filename: string, query?: RequestOptions['query']): Promise<void> {
+  const blob = await apiRequest<Blob>(path, { responseType: 'blob', query })
+  const url = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
 }
 
 export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {

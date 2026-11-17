@@ -38,6 +38,9 @@ const org = (role: 'ADMIN' | 'MEMBER'): Organization => ({
   my_role: role,
   member_count: 7,
   department_count: 2,
+  plan_name: 'Team',
+  pdf_reports: true,
+  api_access: true,
 })
 const notContributing: Contribution = {
   contributing: false,

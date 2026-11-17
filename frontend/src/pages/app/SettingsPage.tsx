@@ -23,7 +23,11 @@ import {
   type ConsentRecord,
   type ConsentType,
 } from '@/features/analysis/measurementApi'
-import type { MessageResponse, SessionInfo, Subscription, User } from '@/types/api'
+import { billingKeys, goTo, listPlans, mySubscription, openPortal } from '@/features/billing/api'
+import { CheckoutNotice } from '@/features/billing/components/CheckoutNotice'
+import { PaymentHistory } from '@/features/billing/components/PaymentHistory'
+import { PlanChooser } from '@/features/billing/components/PlanChooser'
+import type { MessageResponse, Plan, SessionInfo, User } from '@/types/api'
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: UserRound },
@@ -493,52 +497,113 @@ function PrivacyTab() {
 
 // ------------------------------------------------------------- subscription
 
-function SubscriptionTab() {
-  const subscription = useQuery({
-    queryKey: ['subscription'],
-    queryFn: () => api.get<Subscription>('/subscriptions/me'),
-  })
+const PERSONAL_AUDIENCES: Partial<Record<User['role'], Plan['audience'][]>> = {
+  PERSONAL_USER: ['PERSONAL'],
+  PROFESSIONAL: ['PERSONAL', 'PROFESSIONAL'],
+  RESEARCHER: ['PERSONAL', 'PROFESSIONAL'],
+}
+
+function SubscriptionTab({ user }: { user: User }) {
+  const [params] = useSearchParams()
+  const subscription = useQuery({ queryKey: billingKeys.mine, queryFn: mySubscription })
+  const plans = useQuery({ queryKey: billingKeys.plans, queryFn: listPlans })
+  const portal = useMutation({ mutationFn: () => openPortal(), onSuccess: (data) => goTo(data.url) })
   if (subscription.isPending) return <PageLoader />
   if (subscription.isError) return <Alert tone="danger">{errorMessage(subscription.error)}</Alert>
-  const { plan, scope, status, current_period_end, billing_enabled } = subscription.data
+  const sub = subscription.data
+  const { plan, scope, status, current_period_end, billing_enabled } = sub
   const price =
     plan.price_monthly_cents === null
       ? 'Custom pricing'
       : plan.price_monthly_cents === 0
         ? 'Free'
-        : `${formatPrice(plan.price_monthly_cents, plan.currency)} / month`
+        : sub.billing_interval === 'YEAR' && plan.price_yearly_cents !== null
+          ? `${formatPrice(plan.price_yearly_cents, plan.currency)} / year`
+          : `${formatPrice(plan.price_monthly_cents, plan.currency)} / month`
+  const audiences = PERSONAL_AUDIENCES[user.role] ?? []
+  const offered = (plans.data ?? []).filter((p) => audiences.includes(p.audience) && (p.purchasable?.length ?? 0) > 0)
+  const paid = sub.managed_by === 'provider'
 
   return (
-    <Card>
-      <CardHeader
-        title="Current plan"
-        description={scope === 'ORGANIZATION' ? 'Managed at organization level.' : 'Your personal plan.'}
-        actions={<Badge tone={status === 'ACTIVE' ? 'green' : 'warning'}>{status.replace('_', ' ').toLowerCase()}</Badge>}
-      />
-      <CardBody className="space-y-5">
-        <div>
-          <p className="font-display text-2xl font-semibold">{plan.name}</p>
-          <p className="text-muted">{price}</p>
-        </div>
-        <ul className="grid gap-2 text-sm sm:grid-cols-2">
-          {plan.features.map((f) => (
-            <li key={f} className="text-ink/90">
-              • {f}
-            </li>
-          ))}
-        </ul>
-        {current_period_end && <p className="text-sm text-muted">Renews {formatDate(current_period_end)}</p>}
-        {!billing_enabled && (
-          <Alert tone="info" title="Plan changes are not available yet">
-            Paid plans will open for purchase as their features are released. Compare plans on the{' '}
-            <Link to="/#pricing" className="text-cyan hover:underline">
-              pricing page
-            </Link>
-            .
-          </Alert>
-        )}
-      </CardBody>
-    </Card>
+    <div className="space-y-6">
+      <CheckoutNotice outcome={params.get('checkout')} confirmed={plan.code !== 'FREE'} queryKeys={[billingKeys.mine]} />
+      <Card>
+        <CardHeader
+          title="Current plan"
+          description={
+            scope === 'ORGANIZATION' ? 'Provided by your organization and managed by its administrators.' : 'Your personal plan.'
+          }
+          actions={
+            <Badge tone={status === 'ACTIVE' || status === 'TRIALING' ? 'green' : 'warning'}>
+              {status.replace('_', ' ').toLowerCase()}
+            </Badge>
+          }
+        />
+        <CardBody className="space-y-5">
+          <div>
+            <p className="font-display text-2xl font-semibold">{plan.name}</p>
+            <p className="text-muted">{price}</p>
+          </div>
+          <ul className="grid gap-2 text-sm sm:grid-cols-2">
+            {plan.features.map((f) => (
+              <li key={f} className="text-ink/90">
+                • {f}
+              </li>
+            ))}
+          </ul>
+          {current_period_end && (
+            <p className="text-sm text-muted">
+              {sub.cancel_at_period_end ? 'Ends' : sub.managed_by === 'manual' ? 'Contract until' : 'Renews'}{' '}
+              {formatDate(current_period_end)}
+            </p>
+          )}
+          {status === 'PAST_DUE' && (
+            <Alert tone="warning" title="Payment overdue">
+              The last payment did not go through. Update your payment method on the billing page to keep your plan.
+            </Alert>
+          )}
+          {sub.can_manage_billing && scope === 'USER' && (
+            <div className="space-y-2">
+              <Button variant="secondary" loading={portal.isPending} onClick={() => portal.mutate()}>
+                <CreditCard className="h-4 w-4" aria-hidden="true" />
+                Manage billing
+              </Button>
+              <p className="text-xs text-muted">
+                Change plan, update the payment method, download invoices or cancel on the payment provider&apos;s page.
+              </p>
+              {portal.isError && <Alert tone="danger">{errorMessage(portal.error)}</Alert>}
+            </div>
+          )}
+          {!billing_enabled && scope === 'USER' && (
+            <Alert tone="info" title="Online payments are not enabled">
+              Plans cannot be bought online on this server yet. Compare plans on the{' '}
+              <Link to="/#pricing" className="text-cyan hover:underline">
+                pricing page
+              </Link>
+              .
+            </Alert>
+          )}
+        </CardBody>
+      </Card>
+
+      {billing_enabled && scope === 'USER' && !paid && offered.length > 0 && (
+        <Card>
+          <CardHeader title="Upgrade" description="Choose a plan. You can cancel at any time." />
+          <CardBody>
+            <PlanChooser plans={offered} currentCode={plan.code} />
+          </CardBody>
+        </Card>
+      )}
+
+      {scope === 'USER' && (
+        <Card>
+          <CardHeader title="Payments" description="Payments for your personal plan." />
+          <CardBody>
+            <PaymentHistory />
+          </CardBody>
+        </Card>
+      )}
+    </div>
   )
 }
 
@@ -584,7 +649,7 @@ export function SettingsPage() {
         </div>
       )}
       {tab === 'privacy' && <PrivacyTab />}
-      {tab === 'subscription' && <SubscriptionTab />}
+      {tab === 'subscription' && <SubscriptionTab user={user} />}
     </div>
   )
 }

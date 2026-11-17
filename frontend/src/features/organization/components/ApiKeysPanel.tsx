@@ -33,7 +33,15 @@ function endpointUrl(): string {
   return `${base}/org-api/statistics?days=90`
 }
 
-export function ApiKeysPanel({ organizationId }: { organizationId: string }) {
+export function ApiKeysPanel({
+  organizationId,
+  apiAccess,
+  onUpgrade,
+}: {
+  organizationId: string
+  apiAccess: boolean
+  onUpgrade: () => void
+}) {
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [expiry, setExpiry] = useState('90')
@@ -71,26 +79,37 @@ export function ApiKeysPanel({ organizationId }: { organizationId: string }) {
           description="Keys let your own tools read the same anonymised statistics shown on this page — nothing else. They cannot read members, departments' membership or any individual result."
         />
         <CardBody className="space-y-4">
-          <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
-            <TextField
-              label="Key name"
-              placeholder="e.g. BI dashboard"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={120}
-            />
-            <SelectField label="Expires after" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
-              {EXPIRY_OPTIONS.map((o) => (
-                <option key={o.label} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </SelectField>
-            <Button type="submit" loading={create.isPending} disabled={!name.trim()}>
-              <KeyRound className="h-4 w-4" aria-hidden="true" />
-              Create key
-            </Button>
-          </form>
+          {!apiAccess && (
+            <Alert tone="info" title="Not included in the current plan">
+              API access comes with the Team and Enterprise plans. Existing keys stop working while the plan does not
+              include it.{' '}
+              <button type="button" onClick={onUpgrade} className="font-medium text-cyan hover:underline">
+                See plans
+              </button>
+            </Alert>
+          )}
+          {apiAccess && (
+            <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
+              <TextField
+                label="Key name"
+                placeholder="e.g. BI dashboard"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={120}
+              />
+              <SelectField label="Expires after" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+                {EXPIRY_OPTIONS.map((o) => (
+                  <option key={o.label} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </SelectField>
+              <Button type="submit" loading={create.isPending} disabled={!name.trim()}>
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                Create key
+              </Button>
+            </form>
+          )}
           {create.isError && <Alert tone="danger">{errorMessage(create.error)}</Alert>}
           {created && (
             <ShownOnce label={`API key “${created.name}”`} value={created.key}>

@@ -20,6 +20,7 @@ import { errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { describeFailureReason, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import type { MetricType, MetricValue, SessionDetail } from '@/types/api'
+import { PdfReportButton } from '@/features/billing/components/PdfReportButton'
 
 const MAX_SESSIONS = 50
 
@@ -88,6 +89,12 @@ export function ParticipantReportPage() {
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print or save as PDF
           </Button>
+          <PdfReportButton
+            path={`/reports/participants/${p.id}.pdf`}
+            filename={`report-${p.pseudonymous_code}.pdf`}
+            query={{ include_name: includeName ? 'true' : undefined }}
+            label="Branded PDF"
+          />
         </div>
       </div>
 

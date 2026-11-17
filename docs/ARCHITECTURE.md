@@ -365,6 +365,64 @@ tools   ── GET /org-api/statistics  with header X-API-Key: bvp_<prefix>_<sec
 * **Audit:** invitation created/revoked, member joined/updated/removed/left, department created/updated/deleted,
   API key created/revoked.
 
+## Plans and billing (phase 9, implemented)
+
+```
+user/org admin ── POST /billing/checkout {plan, interval, organization_id?, seats?} ──▶ provider Checkout URL
+       (browser leaves the app; card data only on the provider's page)
+provider ── POST /billing/webhooks/stripe (signed) ──▶ verify ── billing_events (once per event id)
+       └─ re-read the subscription from the provider API ── upsert subscriptions / payment_transactions
+user/org admin ── POST /billing/portal ──▶ provider Billing Portal (payment method, invoices, seats, cancel)
+```
+
+* **Provider interface** (`services/payment_provider.py`): `create_checkout`, `create_portal`,
+  `retrieve_subscription`, `parse_event`. The Stripe adapter calls the REST API directly (no SDK), with an
+  idempotency key per request, and returns provider-neutral types. Webhooks are verified with the endpoint's
+  signing secret (HMAC-SHA256 over `"{t}.{payload}"`, 5-minute tolerance); each verified event id is stored in
+  `billing_events`, so redelivery is a no-op. Subscription state is always re-read from the API, because events
+  may arrive late or out of order. Prices that are not mapped to a plan (`STRIPE_PRICES`) change nothing.
+* **What decides a plan** (`services/plans.py`): every account and organisation keeps its Free subscription; a
+  live bought (`provider`) or contract (`manual`) subscription takes precedence. Live = active, trialing or
+  past due (the provider retries failed payments); contracts end at their end date. Cancelling falls back to
+  Free automatically.
+* **Organisations**: per-seat plans (`limits.seat_based`: Team, Enterprise) allow the seats bought or
+  contracted; other plans use `limits.seats` (Free: 10). Checkout refuses fewer seats than members plus pending
+  invitations. Lowering seats never removes members; it blocks new invitations and acceptances. API keys need
+  `limits.api_access` (Team, Enterprise) to be created and to work.
+* **Who can buy what**: personal plans for personal accounts; professional plans also for professional and
+  research accounts; organisation plans by the organisation's administrators. Enterprise members are covered by
+  their organisation. A second paid subscription is refused (changes go through the billing portal). Enterprise
+  (custom pricing) is quote-only; platform administrators assign it as a contract.
+* **Configuration** comes from the environment only; staging/production refuse to start with a missing or
+  test-mode key, a missing webhook secret or a non-HTTPS API base. Without a provider the checkout returns
+  `billing_not_configured`, the webhook route returns 404 and the UI says online payments are not enabled.
+* **Verified** against an in-memory fake (unit tests) and a local Stripe stand-in reproducing the same
+  request/response shapes and signatures (end to end). Not yet verified against Stripe's own test mode.
+
+## PDF reports (phase 9, implemented)
+
+`services/pdf.py` (ReportLab, Bitstream Vera fonts bundled with it, light print palette) and
+`services/reports.py`. Reports: personal history (`/reports/me.pdf?days=30|90|365`), a participant's sessions
+(`/reports/participants/{id}.pdf`, requires the participant's active consent; name excluded unless
+`include_name=true`) and organisation statistics (`/reports/organizations/{id}/statistics.pdf`, the same
+k-anonymous output as the workspace). Each figure carries its value status, failed sessions are listed with
+their reason and no value, and every report ends with the limitations and "not a medical device". Reports are
+generated on demand, returned with `Cache-Control: no-store` and never stored; `generated_reports` records type,
+scope, size and SHA-256 only. Available on plans with `limits.pdf_reports`; the browser's printable report stays
+available to everyone.
+
+## Platform administration (phase 9, implemented)
+
+Role `SUPER_ADMIN` (created with `python -m app.cli create-superadmin`), `/api/v1/admin/*` and the
+Administration page. Overview counts (accounts by role, organisations, paid subscriptions per plan, contracts,
+payments in the last 30 days, platform totals of sessions and reports, open contact requests) and the payment
+provider's status (enabled, webhook secret present, prices configured, recent events); accounts (search,
+suspend with a reason — all sessions revoked — and reactivate; the last platform admin and oneself cannot be
+suspended); organisations (suspend/reactivate, assign or end a contract plan with seats and an end date);
+plan catalogue; audit log search; contact requests. Administrators never see measurements or reports, and the
+audit view hides the actor of organisation-contribution consents (also excluded when filtering by person).
+All administrative changes are audited with the administrator as actor.
+
 ## Security controls
 
 | Control | Where |
@@ -372,6 +430,7 @@ tools   ── GET /org-api/statistics  with header X-API-Key: bvp_<prefix>_<sec
 | Security headers, CSP (`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`), `Permissions-Policy: camera=(self)` | `infra/nginx/snippets/security-headers.conf`, API middleware |
 | Rate limiting | Nginx (`/api/` burst), app-level per-IP and per-account (`app/core/rate_limit.py`, Redis in Compose) |
 | Audit log | `app/services/audit.py` — auth events, profile changes, deletions, consents, organisation administration; IPs truncated (/24, /48) |
+| Payment secrets | Provider keys server-side only, validated at start-up; webhooks signed, time-bounded and idempotent |
 | Secrets never in URLs | Consent/invitation tokens in URL fragments and JSON bodies; API keys in a header; query strings dropped from Uvicorn and Nginx access logs |
 | Input validation | Pydantic schemas; uniform 422 envelope with per-field details |
 | Secure configuration | `Settings._validate_secure_configuration` blocks insecure staging/production start-up |
@@ -383,7 +442,7 @@ tools   ── GET /org-api/statistics  with header X-API-Key: bvp_<prefix>_<sec
 
 - Validation of heart rate against reference datasets with contact-PPG/ECG ground truth (see roadmap).
 
-- Billing provider integration and webhooks (`app/services/billing.PaymentProvider` defines the contract).
+- Verify the Stripe adapter against Stripe's test mode (keys and network access to api.stripe.com needed).
 - Data-retention job honouring plan `history_days` and `users.measurement_retention_days`.
 - Data export (GDPR art. 15/20) endpoint.
 - External identity provider support (see Authentication).

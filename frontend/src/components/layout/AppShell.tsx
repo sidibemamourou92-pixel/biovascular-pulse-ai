@@ -1,12 +1,12 @@
 import {
   Activity,
   Building2,
-  FileText,
   FlaskConical,
   LayoutDashboard,
   LogOut,
   Menu,
   Settings,
+  ShieldAlert,
   Users,
   X,
 } from 'lucide-react'
@@ -54,10 +54,11 @@ function navigationFor(user: User): { items: NavItem[]; planned: PlannedItem[] }
     items.push({ to: '/app/research', label: 'Research workspace', icon: FlaskConical, badge: 'Preview' })
   }
   if (user.memberships.length > 0) items.push({ to: '/app/organization', label: 'Organization', icon: Building2 })
+  if (user.environments.includes('ADMIN')) items.push({ to: '/app/admin', label: 'Administration', icon: ShieldAlert })
   items.push({ to: '/app/settings', label: 'Settings', icon: Settings })
 
   // Modules on the roadmap are listed but not navigable, so nothing pretends to work.
-  const planned: PlannedItem[] = [{ label: 'Reports', icon: FileText }]
+  const planned: PlannedItem[] = []
   return { items, planned }
 }
 
@@ -110,24 +111,26 @@ function Sidebar({ user, onNavigate }: { user: User; onNavigate?: () => void }) 
             </li>
           ))}
         </ul>
-        <div>
-          <p className="px-3 text-xs font-semibold tracking-wider text-muted uppercase">In development</p>
-          <ul className="mt-2 space-y-1" aria-label="Modules in development (not yet available)">
-            {planned.map(({ label, icon: Icon }) => (
-              <li
-                key={label}
-                aria-disabled="true"
-                className="flex cursor-default items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted/80"
-              >
-                <Icon className="h-4 w-4 opacity-70" />
-                <span className="flex-1">{label}</span>
-                <span className="rounded-full border border-line-strong px-1.5 text-[0.65rem] tracking-wide uppercase">
-                  Soon
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        {planned.length > 0 && (
+          <div>
+            <p className="px-3 text-xs font-semibold tracking-wider text-muted uppercase">In development</p>
+            <ul className="mt-2 space-y-1" aria-label="Modules in development (not yet available)">
+              {planned.map(({ label, icon: Icon }) => (
+                <li
+                  key={label}
+                  aria-disabled="true"
+                  className="flex cursor-default items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted/80"
+                >
+                  <Icon className="h-4 w-4 opacity-70" />
+                  <span className="flex-1">{label}</span>
+                  <span className="rounded-full border border-line-strong px-1.5 text-[0.65rem] tracking-wide uppercase">
+                    Soon
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </nav>
       <div className="border-t border-line p-3">
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">

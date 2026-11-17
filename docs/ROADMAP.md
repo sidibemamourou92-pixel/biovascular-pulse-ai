@@ -10,8 +10,8 @@
 | 6 | PRV (experimental) and respiratory estimate (experimental) | ✅ Complete (*Experimental*) |
 | 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | ✅ Complete (Preview) |
 | 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | ✅ Complete (Preview) |
-| 9 | Subscriptions & billing provider, PDF reports, administration | Next |
-| 10 | Security hardening, retention jobs, data export, load testing, deployment | Planned |
+| 9 | Subscriptions & billing provider, PDF reports, administration | ✅ Complete (payments disabled until configured) |
+| 10 | Security hardening, retention jobs, data export, load testing, deployment | Next |
 
 ## Phase 3 outcome
 
@@ -123,7 +123,40 @@
   a key sent in a query string was refused but written to the access log (query strings are now dropped from
   both logs); a single reported week drew a lone point (the table is shown until two weeks exist).
 
-## Phase 9 entry notes
+## Phase 9 outcome
+
+- **Billing:** Stripe Checkout and Billing Portal behind a provider interface (REST, no SDK); webhooks verified
+  (HMAC, replay window), recorded once per event and applied by re-reading the subscription from the API;
+  payment history with invoice links; a per-seat **Team** plan; seats and API access follow the plan bought;
+  contract plans for organisations assigned by platform administrators. Disabled until keys and prices are
+  configured, and the app says so.
+- **Branded PDF reports** (ReportLab): personal history, participant (consent-checked, name off by default) and
+  organisation statistics (k-anonymous output only); value statuses, failures and limitations on every report;
+  generated on demand, never stored.
+- **Platform administration:** overview counts and payment-provider status, accounts (suspend/reactivate),
+  organisations (suspend, contracts), plan catalogue, audit log (contribution choices hidden), contact requests.
+- **Verified** end to end with a local Stripe stand-in that reproduces the request/response shapes and webhook
+  signatures (purchase, confirmation, invoice, failed renewal → past due, cancellation → Free, organisation seats
+  and API access, refusal of forged webhooks, no secrets in logs or in the browser bundle), and behind Nginx with
+  payments disabled (PDF download headers, admin area under the production CSP, no query strings in logs).
+  **Not yet verified against Stripe itself** (no keys, and api.stripe.com is not reachable from the build
+  environment).
+- **Found and fixed:** clearing the seat field snapped back to the minimum (typing "3" gave "83"); a platform
+  admin created with the CLI had no Free subscription (CLI fixed, migration backfills); a downgrade of 0005
+  failed while Team subscriptions existed (it now keeps plans in use, and the upgrade is idempotent).
+
+## Phase 10 entry notes
+
+- Verify billing in Stripe test mode, then live; document the Billing Portal configuration used.
+- Retention jobs honouring plan `history_days` and `users.measurement_retention_days`; GDPR export
+  (art. 15/20) of an account's data.
+- Security hardening: dependency and container scanning, CSP report-only monitoring, rate-limit review for
+  webhooks and reports, step-up authentication for platform administrators, penetration test.
+- Load testing (reports and statistics are computed on demand), backups and restore drills, deployment
+  (TLS, secrets management, observability).
+- Still open: validation against reference datasets, organisation-owned and research participants.
+
+## Phase 9 entry notes (historical)
 
 - Payment provider behind `PaymentProvider` (checkout, webhooks with signature verification, customer portal);
   secrets only in server configuration. Seat counts and API access then follow the purchased plan.

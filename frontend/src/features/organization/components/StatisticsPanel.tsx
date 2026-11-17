@@ -1,12 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
-import { EyeOff, Info, Users } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { EyeOff, FileDown, Info, Users } from 'lucide-react'
 import { useState } from 'react'
 
 import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { PageLoader } from '@/components/ui/Spinner'
 import { ValueStatusBadge } from '@/components/ui/StatusBadges'
-import { errorMessage } from '@/lib/api'
+import { downloadFile, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { formatNumber } from '@/lib/format'
 
@@ -153,11 +154,15 @@ function DepartmentTable({ groups, minimum }: { groups: GroupStatistics[]; minim
   )
 }
 
-export function StatisticsPanel({ organizationId }: { organizationId: string }) {
+export function StatisticsPanel({ organizationId, pdfReports }: { organizationId: string; pdfReports: boolean }) {
   const [days, setDays] = useState<StatisticsDays>(90)
   const stats = useQuery({
     queryKey: orgKeys.statistics(organizationId, days),
     queryFn: () => getStatistics(organizationId, days),
+  })
+  const download = useMutation({
+    mutationFn: () =>
+      downloadFile(`/reports/organizations/${organizationId}/statistics.pdf`, `statistics-${days}-days.pdf`, { days }),
   })
 
   return (
@@ -250,6 +255,18 @@ export function StatisticsPanel({ organizationId }: { organizationId: string }) 
                 <DepartmentList groups={stats.data.departments} minimum={stats.data.minimum_group_size} />
               </section>
             )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              {pdfReports ? (
+                <Button variant="secondary" size="sm" loading={download.isPending} onClick={() => download.mutate()}>
+                  <FileDown className="h-4 w-4" aria-hidden="true" />
+                  Download PDF report
+                </Button>
+              ) : (
+                <p className="text-xs text-muted">Branded PDF reports come with the Team and Enterprise plans.</p>
+              )}
+              {download.isError && <span className="text-xs text-danger">{errorMessage(download.error)}</span>}
+            </div>
 
             <ul className="space-y-1.5 rounded-xl border border-line bg-canvas/40 p-4">
               {stats.data.notes.map((n) => (

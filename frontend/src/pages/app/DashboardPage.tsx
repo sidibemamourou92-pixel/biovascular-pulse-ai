@@ -22,8 +22,12 @@ import { cn } from '@/lib/cn'
 import { presetRange, PRESET_LABELS, type DateRange } from '@/lib/dateRange'
 import { describeFailureReason, formatCalendarDate, formatDateTime, formatDuration } from '@/lib/format'
 import type { MeasurementSummary, MetricType, SessionList, ValueStatus } from '@/types/api'
+import { PdfReportButton } from '@/features/billing/components/PdfReportButton'
 
 const PAGE_SIZE = 10
+
+// The PDF report covers a fixed period; the nearest one to the dashboard filter.
+const PDF_DAYS: Partial<Record<DateRange['preset'], number>> = { today: 30, '7d': 30, '30d': 30, '90d': 90 }
 
 function rangeLabel(range: DateRange): string {
   if (range.preset !== 'custom') return PRESET_LABELS[range.preset]
@@ -97,6 +101,12 @@ export function DashboardPage() {
           </div>
           <p className="text-muted">Welcome, {user.full_name.split(' ')[0]}. Your own measurements, privately.</p>
         </div>
+        <PdfReportButton
+          path="/reports/me.pdf"
+          filename="measurement-report.pdf"
+          query={{ days: PDF_DAYS[range.preset] ?? 90 }}
+          label={`PDF report · ${PDF_DAYS[range.preset] ?? 90} days`}
+        />
       </header>
 
       <DateRangeFilter

@@ -99,6 +99,16 @@ return), `EmptyState`, `Spinner`, `PasswordChecklist`, and the status badges bel
   instead of a lone point. Department figures are a table on wide screens and a stacked list on phones.
   Contribution is a deliberate opt-in (statements, tick, button); stopping is one click.
 
+- Plans and billing: prices are shown with their interval (and "per seat" for Team); after checkout the page
+  says it is *waiting for the payment provider* until the server has the confirmation — it never assumes
+  success; when online payments are not configured, the page says so instead of showing buy buttons. Features
+  missing from a plan are explained where they would be (PDF button, API keys) with a link to the plans.
+- Branded PDF reports use a print palette: white paper, navy ink, a darker brand cyan (#0087A8) for lines and
+  accents (the screen cyan is too light on white), amber for *Experimental*, grey for *Unavailable*; the logo
+  mark and a cyan rule in the header, the "not a medical device" line and page numbers in the footer.
+- Administration screens use the same components; destructive actions (suspend, revoke) require a reason or a
+  confirmation and say what happens to the data.
+
 ## Honesty rules for UI copy
 
 - Never show a physiological number that was not measured; illustrations are labelled "Illustration".

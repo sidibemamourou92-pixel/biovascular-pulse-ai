@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BarChart3, Building2, KeyRound, LogOut, Network, ShieldOff, Users } from 'lucide-react'
+import { BarChart3, Building2, CreditCard, KeyRound, LogOut, Network, ShieldOff, Users } from 'lucide-react'
 import { useId, useState, type ComponentType } from 'react'
 import { useSearchParams } from 'react-router'
 
@@ -16,6 +16,7 @@ import { ApiKeysPanel } from '@/features/organization/components/ApiKeysPanel'
 import { ContributionCard } from '@/features/organization/components/ContributionCard'
 import { DepartmentsPanel } from '@/features/organization/components/DepartmentsPanel'
 import { MembersPanel } from '@/features/organization/components/MembersPanel'
+import { PlanPanel } from '@/features/organization/components/PlanPanel'
 import { StatisticsPanel } from '@/features/organization/components/StatisticsPanel'
 import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -29,13 +30,14 @@ const TYPE_LABEL: Record<Organization['type'], string> = {
   PROFESSIONAL_PRACTICE: 'Professional practice',
 }
 
-type Tab = 'overview' | 'members' | 'departments' | 'api'
+type Tab = 'overview' | 'members' | 'departments' | 'api' | 'plan'
 
 const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string }>; adminOnly: boolean }[] = [
   { id: 'overview', label: 'Overview', icon: BarChart3, adminOnly: false },
   { id: 'members', label: 'Members', icon: Users, adminOnly: true },
   { id: 'departments', label: 'Departments', icon: Network, adminOnly: true },
   { id: 'api', label: 'API access', icon: KeyRound, adminOnly: true },
+  { id: 'plan', label: 'Plan', icon: CreditCard, adminOnly: true },
 ]
 
 function LeaveButton({ org }: { org: Organization }) {
@@ -160,12 +162,15 @@ function Workspace({ org, tab, onTab }: { org: Organization; tab: Tab; onTab: (t
         {current === 'overview' && (
           <>
             <ContributionCard organizationId={org.id} organizationName={org.name} />
-            <StatisticsPanel organizationId={org.id} />
+            <StatisticsPanel organizationId={org.id} pdfReports={org.pdf_reports === true} />
           </>
         )}
         {current === 'members' && <MembersPanel organizationId={org.id} />}
         {current === 'departments' && <DepartmentsPanel organizationId={org.id} />}
-        {current === 'api' && <ApiKeysPanel organizationId={org.id} />}
+        {current === 'api' && (
+          <ApiKeysPanel organizationId={org.id} apiAccess={org.api_access === true} onUpgrade={() => onTab('plan')} />
+        )}
+        {current === 'plan' && <PlanPanel organizationId={org.id} />}
       </div>
     </div>
   )

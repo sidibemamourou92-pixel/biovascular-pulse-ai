@@ -157,6 +157,8 @@ export interface Plan {
   currency: string
   features: string[]
   limits: Record<string, number | boolean | null>
+  /** Intervals that can be bought online now (a payment provider is configured with a price). */
+  purchasable?: ('MONTH' | 'YEAR')[]
 }
 
 export interface Subscription {
@@ -171,6 +173,9 @@ export interface Subscription {
   scope: 'USER' | 'ORGANIZATION'
   plan: Plan
   billing_enabled: boolean
+  /** provider: bought online; manual: contract assigned by the platform; free. */
+  managed_by?: 'provider' | 'manual' | 'free'
+  can_manage_billing?: boolean
 }
 
 // ---------------------------------------------------------- organizations
@@ -185,6 +190,9 @@ export interface Organization {
   my_role: OrgMemberRole
   member_count: number
   department_count: number
+  plan_name?: string | null
+  pdf_reports?: boolean
+  api_access?: boolean
 }
 
 export interface OrganizationMember {

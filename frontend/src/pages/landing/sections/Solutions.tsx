@@ -44,11 +44,11 @@ const SOLUTIONS: Solution[] = [
     points: [
       'Participant invitations with recorded consent',
       'Access limited to participants who authorized you',
-      'Session comparison, PDF reports and CSV exports',
+      'Session comparison, printable reports and CSV exports',
       'Pseudonymous participant codes; identifiers encrypted at rest',
     ],
     cta: { to: '/register?type=PROFESSIONAL', label: 'Create a professional account' },
-    status: 'Account available · workspace in development',
+    status: 'Participants, consent links, comparisons and reports available as a preview',
   },
   {
     id: 'research',
@@ -63,7 +63,7 @@ const SOLUTIONS: Solution[] = [
       'Motion-artifact visualization and CSV export',
     ],
     cta: { to: '/register?type=RESEARCH', label: 'Create a research account' },
-    status: 'Account available · workspace in development',
+    status: 'Research workspace available as a preview · runs in your browser',
   },
   {
     id: 'enterprise',

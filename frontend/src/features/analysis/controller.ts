@@ -41,6 +41,7 @@ import {
 } from './signal/heartRate'
 import { extractPulseSignals, type PipelineResult } from './signal/pipeline'
 import { analyzeVariability, type VariabilityResult } from './signal/variability'
+import { rememberRecording } from '../research/lastRecording'
 import { SignalValidationError } from './signal/validation'
 import { sampleFromAnalysis, toPipelineInput, TraceBuffer, type TraceSample } from './traces'
 import type { EngineInfo, FrameAnalysis } from './types'
@@ -376,6 +377,8 @@ export class CaptureController {
       const heartRate = analyzeHeartRate(result)
       const variability = analyzeVariability(result, heartRate, { sourceFps: current.sourceFps })
       next = { ...current, status: 'ready', result, heartRate, variability, error: null }
+      // Kept in memory only, for re-analysis in the research workspace.
+      rememberRecording({ samples, sourceFps: current.sourceFps, recordedAt: current.endedAt })
     } catch (error) {
       next = {
         ...current,

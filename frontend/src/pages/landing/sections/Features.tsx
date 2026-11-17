@@ -51,8 +51,8 @@ const FEATURES: { icon: typeof Activity; title: string; text: string; status: Av
   {
     icon: FileDown,
     title: 'Reports and exports',
-    text: 'Branded PDF session reports with algorithm, quality and limitations, plus CSV exports for your own analysis.',
-    status: 'in-development',
+    text: 'CSV exports of signals, windows, beats and sessions, and printable participant reports with value statuses and limitations. Branded PDF reports are in development.',
+    status: 'preview',
   },
   {
     icon: Layers,

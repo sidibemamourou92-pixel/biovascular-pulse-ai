@@ -53,6 +53,8 @@ class ParticipantOut(ApiModel):
     session_count: int | None
     last_session_at: datetime | None
     invitation_expires_at: datetime | None
+    # A consent link exists that can still be used to give consent.
+    invitation_pending: bool
     created_at: datetime
 
 

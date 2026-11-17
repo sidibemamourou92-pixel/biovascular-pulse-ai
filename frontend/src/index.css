@@ -112,3 +112,23 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Printing (participant reports): a light, ink-friendly palette that keeps AA contrast on paper. */
+@media print {
+  :root {
+    --color-canvas: #ffffff;
+    --color-surface: #ffffff;
+    --color-raised: #eef2f6;
+    --color-line: #d5dbe3;
+    --color-line-strong: #b7c1cd;
+    --color-ink: #0b1220;
+    --color-muted: #4a5868;
+    --color-cyan: #006b85;
+    --color-green: #0b7a5a;
+    --color-warning: #8a5a00;
+    --color-danger: #b4232f;
+  }
+  html {
+    color-scheme: light;
+  }
+}

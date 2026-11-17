@@ -53,6 +53,8 @@ export interface SaveInput {
   startedAt: string
   endedAt: string
   consent: boolean
+  /** Professional measuring a participant who has given active consent. */
+  participantId?: string
 }
 
 const round = (v: number, digits: number) => Number(v.toFixed(digits))
@@ -92,6 +94,7 @@ export function buildMeasurementPayload(input: SaveInput) {
   const c = DEFAULT_HEART_RATE_CONFIG
   return {
     consent: input.consent,
+    ...(input.participantId ? { participant_id: input.participantId } : {}),
     started_at: input.startedAt,
     ended_at: input.endedAt,
     duration_seconds: round(Math.max(0.01, (input.summary?.durationMs ?? estimate.durationS * 1000) / 1000), 2),

@@ -1,5 +1,7 @@
 import { EyeOff, Lightbulb, Play, Power, ShieldCheck, Square } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { Disclaimer } from '@/components/layout/Disclaimer'
 import { Alert } from '@/components/ui/Alert'
@@ -19,6 +21,9 @@ import { QualityPanel } from '@/features/analysis/components/QualityPanel'
 import { DURATION_OPTIONS_MS } from '@/features/analysis/controller'
 import type { AlgorithmId } from '@/features/analysis/signal/algorithms'
 import { useCaptureController } from '@/features/analysis/useCapture'
+import { hasActiveConsent, listParticipants, PARTICIPANTS_KEY } from '@/features/professional/api'
+import { MeasuringFor } from '@/features/professional/components/MeasuringFor'
+import { useOptionalUser } from '@/lib/auth'
 
 const PREPARATION = [
   'Sit about an arm’s length from the camera, face fully in view.',
@@ -38,6 +43,15 @@ export function AnalysisPage() {
   const [showRois, setShowRois] = useState(true)
   const [permissionBlocked, setPermissionBlocked] = useState(false)
   const [recordedAlgorithm, setRecordedAlgorithm] = useState<AlgorithmId>('POS')
+  const user = useOptionalUser()
+  const [searchParams] = useSearchParams()
+  const isProfessional = !!user?.environments.includes('PROFESSIONAL')
+  const [participantId, setParticipantId] = useState(searchParams.get('participant') ?? '')
+  const participants = useQuery({ queryKey: PARTICIPANTS_KEY, queryFn: listParticipants, enabled: isProfessional })
+  const measured = participants.data?.find((p) => p.id === participantId && hasActiveConsent(p))
+  const measuredParticipant = measured
+    ? { id: measured.id, code: measured.pseudonymous_code, consentGrantedAt: measured.consent?.granted_at ?? null }
+    : null
 
   useEffect(() => {
     let cancelled = false
@@ -70,6 +84,10 @@ export function AnalysisPage() {
           estimate with an explicit quality assessment.
         </p>
       </header>
+
+      {isProfessional && (
+        <MeasuringFor value={participantId} onChange={setParticipantId} disabled={phase === 'recording'} />
+      )}
 
       <Alert tone="info" title="What this preview does">
         It tracks your face and skin regions, checks the conditions, extracts the pulse waveform with four research
@@ -235,6 +253,7 @@ export function AnalysisPage() {
             summary={summary}
             algorithm={recordedAlgorithm}
             onAlgorithmChange={setRecordedAlgorithm}
+            participant={measuredParticipant}
           />
           <VariabilityCard recording={snapshot.recordingSignal} algorithm={recordedAlgorithm} />
           <RecordedSignalCard

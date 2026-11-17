@@ -49,13 +49,16 @@ function navigationFor(user: User): { items: NavItem[]; planned: PlannedItem[] }
     { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/app/analysis', label: 'Live analysis', icon: Activity, badge: 'Preview' },
   ]
+  if (user.environments.includes('PROFESSIONAL'))
+    items.push({ to: '/app/participants', label: 'Participants', icon: Users })
+  if (user.environments.includes('RESEARCH')) {
+    items.push({ to: '/app/research', label: 'Research workspace', icon: FlaskConical, badge: 'Preview' })
+  }
   if (user.memberships.length > 0) items.push({ to: '/app/organization', label: 'Organization', icon: Building2 })
   items.push({ to: '/app/settings', label: 'Settings', icon: Settings })
 
   // Modules on the roadmap are listed but not navigable, so nothing pretends to work.
   const planned: PlannedItem[] = [{ label: 'Reports', icon: FileText }]
-  if (user.environments.includes('PROFESSIONAL')) planned.push({ label: 'Participants', icon: Users })
-  if (user.environments.includes('RESEARCH')) planned.push({ label: 'Research workspace', icon: FlaskConical })
   if (user.environments.includes('ENTERPRISE')) planned.push({ label: 'Organization reports', icon: ClipboardList })
   return { items, planned }
 }
@@ -174,13 +177,13 @@ export function AppShell() {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
       {/* The column spans the full page height; only its content is sticky. */}
-      <aside className="hidden border-r border-line bg-surface lg:block">
+      <aside className="hidden border-r border-line bg-surface lg:block print:hidden">
         <div className="sticky top-0 h-dvh">
           <Sidebar user={user} />
         </div>
       </aside>
 
-      <div className="glass sticky top-0 z-30 flex h-14 items-center justify-between border-x-0 border-t-0 px-4 lg:hidden">
+      <div className="glass sticky top-0 z-30 flex h-14 items-center justify-between border-x-0 border-t-0 px-4 lg:hidden print:hidden">
         <Link to="/app" className="rounded-lg" aria-label="Dashboard">
           <Logo />
         </Link>
@@ -211,9 +214,13 @@ export function AppShell() {
         </div>
       )}
 
-      <main id="main" className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      <main id="main" className="min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 print:p-0">
         <div className="mx-auto max-w-6xl space-y-6">
-          {!user.email_verified && <EmailVerificationBanner />}
+          {!user.email_verified && (
+            <div className="print:hidden">
+              <EmailVerificationBanner />
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

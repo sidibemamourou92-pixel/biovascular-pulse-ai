@@ -23,6 +23,12 @@ export function Dialog({
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descriptionId = useId()
+  // Callers usually pass an inline onClose; reading it through a ref keeps the
+  // focus effect below from re-running (and stealing focus) on every render.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
 
   useEffect(() => {
     if (!open) return
@@ -39,7 +45,7 @@ export function Dialog({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        onCloseRef.current()
       } else if (event.key === 'Tab') {
         const items = focusables()
         if (items.length === 0) return
@@ -62,7 +68,7 @@ export function Dialog({
       document.body.style.overflow = overflow
       previouslyFocused?.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
   return createPortal(

@@ -17,16 +17,30 @@ import {
   type SaveInput,
 } from '../measurementApi'
 
-export function SaveSessionPanel({ input }: { input: Omit<SaveInput, 'consent'> }) {
+export interface MeasuredParticipant {
+  id: string
+  code: string
+  consentGrantedAt: string | null
+}
+
+export function SaveSessionPanel({
+  input,
+  participant,
+}: {
+  input: Omit<SaveInput, 'consent' | 'participantId'>
+  participant?: MeasuredParticipant | null
+}) {
   const queryClient = useQueryClient()
   const [consent, setConsent] = useState(false)
-  const consents = useQuery({ queryKey: CONSENTS_QUERY_KEY, queryFn: fetchConsents })
+  // Saving to a participant's record relies on the participant's own consent, not the professional's.
+  const consents = useQuery({ queryKey: CONSENTS_QUERY_KEY, queryFn: fetchConsents, enabled: !participant })
   const active = hasActiveStorageConsent(consents.data)
   const grantedAt = consents.data?.find((c) => c.consent_type === 'CLOUD_MEASUREMENT_STORAGE' && c.active)?.granted_at
   const save = useMutation({
-    mutationFn: () => saveMeasurement({ ...input, consent: active || consent }),
+    mutationFn: () =>
+      saveMeasurement({ ...input, consent: participant ? false : active || consent, participantId: participant?.id }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['measurements'] })
+      void queryClient.invalidateQueries({ queryKey: participant ? ['participants'] : ['measurements'] })
       void queryClient.invalidateQueries({ queryKey: CONSENTS_QUERY_KEY })
     },
   })
@@ -34,10 +48,13 @@ export function SaveSessionPanel({ input }: { input: Omit<SaveInput, 'consent'> 
 
   if (save.isSuccess) {
     return (
-      <Alert tone="success" title="Saved to your history">
+      <Alert tone="success" title={participant ? `Saved to ${participant.code}'s record` : 'Saved to your history'}>
         {failed ? 'The attempt was saved as failed, without a value. ' : ''}
-        <Link to="/app" className="font-medium text-cyan underline-offset-4 hover:underline">
-          Open the dashboard
+        <Link
+          to={participant ? `/app/participants/${participant.id}` : '/app'}
+          className="font-medium text-cyan underline-offset-4 hover:underline"
+        >
+          {participant ? 'Open the participant' : 'Open the dashboard'}
         </Link>
       </Alert>
     )
@@ -47,7 +64,7 @@ export function SaveSessionPanel({ input }: { input: Omit<SaveInput, 'consent'> 
     <div className="space-y-3 rounded-xl border border-line bg-canvas/50 p-4">
       <p className="flex items-center gap-2 text-sm font-medium">
         <Save className="h-4 w-4 text-cyan" aria-hidden="true" />
-        Save to your history (optional)
+        {participant ? `Save to ${participant.code}'s record (optional)` : 'Save to your history (optional)'}
       </p>
       <p className="text-sm text-muted">
         Only derived values are stored: the {input.algorithm} heart-rate result
@@ -55,7 +72,15 @@ export function SaveSessionPanel({ input }: { input: Omit<SaveInput, 'consent'> 
         {input.variability ? ', plus the experimental pulse-rate variability and breathing results' : ''}. No video,
         images, colour samples or individual beat times.
       </p>
-      {consents.isPending ? null : active ? (
+      {participant ? (
+        <p className="flex items-start gap-2 text-sm text-muted">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
+          <span>
+            Saved to participant {participant.code}&apos;s record under their own consent
+            {participant.consentGrantedAt ? `, given on ${formatDateTime(participant.consentGrantedAt)}` : ''}.
+          </span>
+        </p>
+      ) : consents.isPending ? null : active ? (
         <p className="flex items-start gap-2 text-sm text-muted">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
           <span>
@@ -78,7 +103,7 @@ export function SaveSessionPanel({ input }: { input: Omit<SaveInput, 'consent'> 
       {save.isError && <Alert tone="danger">{errorMessage(save.error)}</Alert>}
       <Button
         size="sm"
-        disabled={consents.isPending || (!active && !consent)}
+        disabled={!participant && (consents.isPending || (!active && !consent))}
         loading={save.isPending}
         onClick={() => save.mutate()}
       >

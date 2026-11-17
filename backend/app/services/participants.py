@@ -131,6 +131,7 @@ def to_out(db: Session, participant: Participant, professional_id: uuid.UUID) ->
             )
         ).one()
     invitation = _pending_invitation(db, participant)
+    awaiting = invitation is not None and invitation.accepted_at is None
     return ParticipantOut(
         id=participant.id,
         pseudonymous_code=participant.pseudonymous_code,
@@ -149,7 +150,8 @@ def to_out(db: Session, participant: Participant, professional_id: uuid.UUID) ->
         else None,
         session_count=count,
         last_session_at=last,
-        invitation_expires_at=invitation.expires_at if invitation and invitation.accepted_at is None else None,
+        invitation_expires_at=invitation.expires_at if awaiting else None,
+        invitation_pending=awaiting and invitation.expires_at > datetime.now(UTC),
         created_at=participant.created_at,
     )
 

@@ -107,3 +107,8 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>')
   return ctx
 }
+
+/** The signed-in user when rendered inside <AuthProvider>, otherwise null (e.g. isolated page tests). */
+export function useOptionalUser(): User | null {
+  return useContext(AuthContext)?.user ?? null
+}

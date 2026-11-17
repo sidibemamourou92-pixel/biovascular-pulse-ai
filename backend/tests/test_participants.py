@@ -50,6 +50,7 @@ def test_creates_participant_with_pseudonymous_code_and_encrypted_identifiers(cl
     assert p["pseudonymous_code"].startswith("P-") and len(p["pseudonymous_code"]) == 7
     assert p["display_name"] == "Jane Roe" and p["status"] == "INVITED" and p["consent"] is None
     assert p["session_count"] is None  # no access without consent
+    assert p["invitation_pending"] is True
     raw = db.execute(text("SELECT display_name, contact_email FROM participants")).one()
     assert "Jane" not in raw[0] and "jane@" not in raw[1]  # Fernet ciphertext at rest
     token = token_of(created)
@@ -108,6 +109,7 @@ def test_full_consent_lifecycle(client, pro, db):
 
     detail = client.get(f"{URL}/{pid}", headers=pro).json()
     assert detail["status"] == "ACTIVE" and detail["consent"]["active"] is True and detail["session_count"] == 0
+    assert detail["invitation_pending"] is False
 
     saved = client.post("/api/v1/measurements", headers=pro, json=save_payload(participant_id=pid))
     assert saved.status_code == 201, saved.text

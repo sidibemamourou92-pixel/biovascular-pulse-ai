@@ -17,7 +17,7 @@ import { DEFAULT_HEART_RATE_CONFIG, FAILURE_MESSAGES, type HeartRateEstimate } f
 import { AlgorithmPicker } from './AlgorithmPicker'
 import { FAILURE_GUIDANCE } from './failureGuidance'
 import { HeartRateWindowsChart } from './HeartRateWindowsChart'
-import { SaveSessionPanel } from './SaveSessionPanel'
+import { SaveSessionPanel, type MeasuredParticipant } from './SaveSessionPanel'
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
@@ -155,7 +155,9 @@ function Comparison({
                     <span className="text-muted">No value · {FAILURE_MESSAGES[e.failureReason!]}</span>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap text-muted">{e?.status === 'ok' ? pct(e.confidence) : '—'}</td>
+                <td className="px-3 py-2 text-right whitespace-nowrap text-muted">
+                  {e?.status === 'ok' ? pct(e.confidence) : '—'}
+                </td>
                 <td className="px-3 py-2 text-right whitespace-nowrap text-muted">
                   {e?.snrDb == null ? '—' : `${formatNumber(e.snrDb, 1)} dB`}
                 </td>
@@ -177,11 +179,13 @@ export function HeartRateResultCard({
   summary,
   algorithm,
   onAlgorithmChange,
+  participant,
 }: {
   recording: RecordingSignal
   summary: AcquisitionSummary | null
   algorithm: AlgorithmId
   onAlgorithmChange: (id: AlgorithmId) => void
+  participant?: MeasuredParticipant | null
 }) {
   const result = recording.result
   const estimate = recording.heartRate?.[algorithm]
@@ -232,6 +236,7 @@ export function HeartRateResultCard({
               </Button>
             </div>
             <SaveSessionPanel
+              participant={participant}
               input={{
                 algorithm,
                 estimate,

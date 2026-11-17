@@ -108,6 +108,8 @@ export interface RequestOptions {
   /** Send the client header required by cookie-authenticated endpoints. */
   clientHeader?: boolean
   signal?: AbortSignal
+  /** Parse the body as JSON (default) or return it as text (e.g. CSV downloads). */
+  responseType?: 'json' | 'text'
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -122,7 +124,7 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, auth = true, clientHeader = false, signal } = options
+  const { method = 'GET', body, query, auth = true, clientHeader = false, signal, responseType = 'json' } = options
 
   const send = () => {
     const headers: Record<string, string> = { Accept: 'application/json' }
@@ -149,6 +151,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   if (!response.ok) throw await parseError(response)
   if (response.status === 204) return undefined as T
+  if (responseType === 'text') return (await response.text()) as T
   return (await response.json()) as T
 }
 

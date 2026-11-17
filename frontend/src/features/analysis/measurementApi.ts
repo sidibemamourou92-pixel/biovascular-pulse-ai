@@ -70,6 +70,7 @@ function variabilityPayload(v: VariabilityResult | undefined) {
       rmssd_ms: roundOrNull(prv.rmssdMs, 2),
       pnn50_pct: roundOrNull(prv.pnn50Pct, 2),
       timing_noise_ms: prv.timingNoiseMs === null ? null : round(Math.min(prv.timingNoiseMs, 10_000), 2),
+      rmssd_noise_floor_ms: prv.rmssdNoiseFloorMs === null ? null : round(Math.min(prv.rmssdNoiseFloorMs, 100_000), 2),
       beats: prv.beats,
       intervals_accepted: prv.intervalsAccepted,
       intervals_total: prv.intervalsTotal,

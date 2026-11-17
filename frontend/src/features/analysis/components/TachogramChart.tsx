@@ -67,7 +67,7 @@ export function TachogramChart({ series, offsetS }: { series: BeatSeries; offset
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">
-          Interval between beats · {accepted} of {rows.length} intervals accepted
+          Interval between beats (ms) · {accepted} of {rows.length} intervals accepted
         </p>
         {accepted > 0 && (
           <button
@@ -98,16 +98,15 @@ export function TachogramChart({ series, offsetS }: { series: BeatSeries; offset
               />
               <YAxis
                 domain={[
-                  (min: number) => Math.floor((min - 20) / 10) * 10,
-                  (max: number) => Math.ceil((max + 20) / 10) * 10,
+                  (min: number) => Math.floor((min - 10) / 50) * 50,
+                  (max: number) => Math.ceil((max + 10) / 50) * 50,
                 ]}
+                tickCount={4}
                 allowDecimals={false}
                 tick={{ fill: AXIS_TEXT, fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
-                width={44}
-                tickFormatter={(v: number) => `${v}`}
-                label={{ value: 'ms', position: 'insideTopLeft', fill: AXIS_TEXT, fontSize: 11, dy: -4 }}
+                width={40}
               />
               <Tooltip
                 content={(props) => <IntervalTooltip {...(props as TooltipContentProps<number, string>)} />}

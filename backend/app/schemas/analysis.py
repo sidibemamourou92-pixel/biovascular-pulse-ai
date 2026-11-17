@@ -146,6 +146,7 @@ class PrvOut(ApiModel):
     artifact_fraction: float
     successive_differences: int
     timing_noise_ms: float | None
+    rmssd_noise_floor_ms: float | None
     mean_ibi_ms: float | None
     mean_hr_bpm: float | None
     sdnn_ms: float | None
@@ -160,6 +161,8 @@ class ModulationOut(ApiModel):
     rate_per_min: float | None
     concentration: float
     at_band_edge: bool
+    depth: float
+    noise_floor: float | None
 
 
 class RespirationOut(ApiModel):

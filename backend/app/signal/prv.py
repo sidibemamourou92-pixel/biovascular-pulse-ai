@@ -68,6 +68,11 @@ PrvFailureReason = Literal[
     "too_few_beats",
 ]
 
+# The spectral estimate underestimates the beat-timing noise actually measured
+# against ground truth by this factor (median on synthetic recordings,
+# scripts/validate_prv_respiration.py); used for the reported noise floors.
+TIMING_NOISE_CALIBRATION = 1.7
+
 PRV_FAILURE_MESSAGES: dict[str, str] = {
     "heart_rate_unavailable": "Pulse-rate variability needs a heart-rate estimate that passed every check.",
     "frame_rate_too_low": "The camera frame rate was too low to time individual beats.",
@@ -128,6 +133,9 @@ class PrvEstimate:
     artifact_fraction: float
     successive_differences: int
     timing_noise_ms: float | None = None
+    # RMSSD that timing noise alone would produce (sqrt(6) * calibrated timing noise);
+    # smaller RMSSD values cannot be distinguished from noise.
+    rmssd_noise_floor_ms: float | None = None
     mean_ibi_ms: float | None = None
     mean_hr_bpm: float | None = None
     sdnn_ms: float | None = None
@@ -278,6 +286,9 @@ def estimate_prv(
         "artifact_fraction": float(artifact),
         "successive_differences": idx.successive_differences,
         "timing_noise_ms": sigma_ms if np.isfinite(sigma_ms) else None,
+        "rmssd_noise_floor_ms": float(np.sqrt(6.0) * TIMING_NOISE_CALIBRATION * sigma_ms)
+        if np.isfinite(sigma_ms)
+        else None,
         "beat_series": series,
     }
     if source_fps is not None and source_fps < c.min_source_fps:

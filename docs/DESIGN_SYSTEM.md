@@ -68,10 +68,23 @@ return), `EmptyState`, `Spinner`, `PasswordChecklist`, and the status badges bel
 - The live value is labelled “Live estimate from the last 10 s” and is replaced by the rejection reason
   whenever the current window fails a check.
 
+### Pulse-rate variability and breathing
+
+- Card titled with an *Experimental* badge and the sentence that camera PRV is not ECG-derived HRV; every
+  value tile carries its own value-status badge (*Experimental* / *Unavailable*).
+- RMSSD is shown with the estimated beat-timing noise and the noise floor; a value at or below the floor is
+  annotated “Within the noise floor”.
+- Interval chart (tachogram): single cyan series of accepted intervals only (rejected ones leave a gap),
+  y-axis in ms rounded to 50 ms steps, tooltip with beat time, interval and status; table view lists every
+  interval; CSV of beats and intervals.
+- Breathing shows the rate only when both indicators agree; otherwise the reason, what each indicator found
+  (“no peak in range”, “too small compared with beat-timing noise”) and guidance.
+
 ## Honesty rules for UI copy
 
 - Never show a physiological number that was not measured; illustrations are labelled "Illustration".
-- Features that are not live are labelled *In development* or *Experimental · in development*; partially
+- Features that are not live are labelled *In development*; experimental modules that are live are labelled
+  *Experimental preview*; partially
   released capabilities are labelled *Preview*; navigation entries for unreleased modules are visible but not
   interactive.
 - Camera UI: quality indicators always pair an icon and a word (Good / Fair / Insufficient / Checking) with

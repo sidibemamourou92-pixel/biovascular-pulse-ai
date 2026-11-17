@@ -12,6 +12,7 @@ import { beatsCsv, downloadText } from '../exportCsv'
 import type { AlgorithmId } from '../signal/algorithms'
 import { DEFAULT_PRV_CONFIG, PRV_FAILURE_MESSAGES, type PrvEstimate, type PrvFailureReason } from '../signal/prv'
 import {
+  DEFAULT_RESPIRATION_CONFIG,
   RESPIRATION_FAILURE_MESSAGES,
   type RespirationEstimate,
   type RespirationFailureReason,
@@ -54,7 +55,7 @@ function Tile({ label, value, unit, note }: { label: string; value: number | nul
 }
 
 function PrvSection({ prv, offsetS }: { prv: PrvEstimate; offsetS: number }) {
-  const floor = prv.timingNoiseMs === null ? null : Math.sqrt(6) * prv.timingNoiseMs
+  const floor = prv.rmssdNoiseFloorMs
   return (
     <section aria-labelledby="prv-title" className="space-y-3">
       <h3 id="prv-title" className="text-sm font-semibold">
@@ -63,7 +64,16 @@ function PrvSection({ prv, offsetS }: { prv: PrvEstimate; offsetS: number }) {
       {prv.status === 'ok' ? (
         <>
           <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <Tile label="RMSSD" value={prv.rmssdMs} unit="ms" />
+            <Tile
+              label="RMSSD"
+              value={prv.rmssdMs}
+              unit="ms"
+              note={
+                floor !== null && prv.rmssdMs! <= floor
+                  ? `Within the noise floor (about ${formatNumber(floor, 0)} ms): the true value may be lower.`
+                  : undefined
+              }
+            />
             <Tile label="SDNN" value={prv.sdnnMs} unit="ms" note={prv.sdnnNote ?? undefined} />
             <Tile label="pNN50" value={prv.pnn50Pct} unit="%" />
             <Tile label="Mean interval" value={prv.meanIbiMs} unit="ms" />
@@ -97,10 +107,15 @@ function PrvSection({ prv, offsetS }: { prv: PrvEstimate; offsetS: number }) {
 function BreathingSection({ respiration }: { respiration: RespirationEstimate }) {
   const am = respiration.modulations.find((m) => m.kind === 'AM')
   const fm = respiration.modulations.find((m) => m.kind === 'FM')
-  const describe = (label: string, m: typeof am) =>
-    !m
-      ? `${label}: not computed`
-      : `${label}: ${m.valid ? `${formatNumber(m.ratePerMin!, 1)} /min` : m.atBandEdge ? 'no peak in range' : 'no clear rhythm'}`
+  const describe = (label: string, m: typeof am) => {
+    if (!m) return `${label}: not computed`
+    if (m.valid) return `${label}: ${formatNumber(m.ratePerMin!, 1)} /min`
+    if (m.atBandEdge) return `${label}: no peak in range`
+    if (m.noiseFloor === null || m.depth < DEFAULT_RESPIRATION_CONFIG.minDepthToNoise * m.noiseFloor) {
+      return `${label}: too small compared with beat-timing noise`
+    }
+    return `${label}: no clear rhythm`
+  }
   return (
     <section aria-labelledby="breathing-title" className="space-y-3">
       <h3 id="breathing-title" className="flex items-center gap-2 text-sm font-semibold">
@@ -126,7 +141,7 @@ function BreathingSection({ respiration }: { respiration: RespirationEstimate })
       {respiration.modulations.length > 0 && (
         <p className="text-sm text-muted">
           {describe('Pulse amplitude', am)} · {describe('Beat interval', fm)}. A rate is reported only when both are
-          clear and agree within 4 /min
+          clear, clearly larger than beat-timing noise, and agree within 4 /min
           {respiration.bandPerMin &&
             `; searched ${formatNumber(respiration.bandPerMin[0], 0)}–${formatNumber(respiration.bandPerMin[1], 0)} /min`}
           .
@@ -166,7 +181,8 @@ export function VariabilityCard({ recording, algorithm }: { recording: Recording
         <p className="text-xs leading-relaxed text-muted">
           Experimental: not validated on people. On synthetic recordings, accepted RMSSD values were within 12 ms of the
           truth in 90 % of cases and read high at low heart rates with strong breathing; breathing rates were within 0.5
-          /min. Frequency-domain indices (LF/HF) need several minutes of data and are not computed.
+          /min. Periodic interference (for example flickering light) can mimic breathing. Frequency-domain indices
+          (LF/HF) need several minutes of data and are not computed.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button

@@ -261,11 +261,25 @@ def test_breathing_rate_needs_duration_and_heart_rate():
 
 
 def test_breathing_rate_survives_prv_timing_gate():
-    _, _, _, var = recording(noise_std=0.1, seed=8, rsa_bpm=5, respiration_hz=0.25)
+    _, _, _, var = recording(noise_std=0.05, seed=9, rsa_bpm=6, respiratory_am=0.3, respiration_hz=0.25)
     v = var["POS"]
     assert v.prv.failure_reason == "timing_noise_too_high"
     assert v.respiration.status == "ok"
     assert v.respiration.rate_per_min == pytest.approx(15, abs=0.5)
+
+
+def test_breathing_needs_modulation_larger_than_timing_noise():
+    # Same breathing, much noisier beats: the breathing components no longer stand out from timing noise.
+    _, _, _, var = recording(noise_std=0.15, seed=9, rsa_bpm=2, respiratory_am=0.05, respiration_hz=0.25)
+    resp = var["POS"].respiration
+    assert resp.status == "failed" and resp.rate_per_min is None
+    assert any(m.noise_floor and m.depth < 1.5 * m.noise_floor for m in resp.modulations)
+
+
+def test_rmssd_noise_floor_is_reported():
+    _, _, _, var = recording(rsa_bpm=3)
+    prv = var["POS"].prv
+    assert prv.rmssd_noise_floor_ms == pytest.approx(np.sqrt(6) * 1.7 * prv.timing_noise_ms)
 
 
 def test_failure_messages_cover_every_reason():

@@ -30,6 +30,7 @@ export function analyzeVariability(
     })
     const respiration = estimateRespiration(prv.beatSeries, result.fs, hr.status === 'ok' ? hr.heartRateBpm : null, {
       algorithm: name,
+      timingNoiseMs: prv.timingNoiseMs,
       config: opts.respirationConfig,
     })
     out[name] = { prv, respiration }

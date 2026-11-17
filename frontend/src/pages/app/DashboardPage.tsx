@@ -164,7 +164,7 @@ export function DashboardPage() {
                   <QualityBadge quality={latest?.quality?.quality_class ?? null} />
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-muted">
-                  Combines motion, lighting, face visibility, signal-to-noise and stability.
+                  Confidence of the heart-rate estimate: signal-to-noise ratio, accepted windows and stability.
                 </p>
               </div>
             </div>

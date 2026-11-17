@@ -19,9 +19,15 @@ from slow breathing with this method; on synthetic recordings without any
 breathing modulation the 6 /min floor reported a rate in 15 % of sessions, the
 8 /min floor in about 5 %.
 
-A modulation is *valid* when its peak is not on a band edge and the share of
+A modulation is *valid* when its peak is not on a band edge, the share of
 band power within ±``peak_halfwidth_hz`` of the peak reaches
-``min_concentration`` (calibrated on synthetic beats without respiratory
+``min_concentration``, and the size of that breathing component (its RMS:
+interval variation in ms for FM, relative amplitude variation for AM) is at
+least ``min_depth_to_noise`` times what beat-timing noise alone would produce.
+The noise floors follow from the beat-timing noise σ of the PRV module: FM
+√2·k·σ (k = ``TIMING_NOISE_CALIBRATION``), AM √2·σ·2π·f_HR. Without this rule, periodic interference
+beating with the pulse (or a looped test video) produced small but clean
+"breathing" peaks (calibrated on synthetic beats without respiratory
 modulation, see ``scripts/validate_prv_respiration.py``). The rate is
 reported only when both modulations are valid and agree within
 ``max_disagreement_per_min`` ("smart fusion", Karlen et al. 2013); the value
@@ -41,7 +47,7 @@ from typing import Literal
 import numpy as np
 
 from app.signal.preprocessing import resample_uniform
-from app.signal.prv import BeatSeries
+from app.signal.prv import TIMING_NOISE_CALIBRATION, BeatSeries
 from app.signal.spectrum import band_spectrum, spectral_peak
 
 RespirationFailureReason = Literal[
@@ -70,6 +76,7 @@ class RespirationConfig:
     guard_hz: float = 0.05
     peak_halfwidth_hz: float = 0.05
     min_concentration: float = 0.5
+    min_depth_to_noise: float = 1.5
     max_disagreement_per_min: float = 4.0
     min_duration_s: float = 30.0
     min_beats: int = 20
@@ -82,6 +89,9 @@ class ModulationEstimate:
     rate_per_min: float | None
     concentration: float
     at_band_edge: bool
+    # RMS of the breathing component (FM: seconds; AM: fraction of mean amplitude) and its noise floor.
+    depth: float
+    noise_floor: float | None
 
 
 @dataclass
@@ -105,17 +115,28 @@ def linear_detrend(x: np.ndarray) -> np.ndarray:
 
 
 def modulation_spectrum_estimate(
-    times_s: np.ndarray, values: np.ndarray, kind: Literal["AM", "FM"], band: tuple[float, float], c: RespirationConfig
+    times_s: np.ndarray,
+    values: np.ndarray,
+    kind: Literal["AM", "FM"],
+    band: tuple[float, float],
+    c: RespirationConfig,
+    noise_floor: float | None = None,
 ) -> ModulationEstimate:
     _, u = resample_uniform(times_s * 1000.0, values.reshape(-1, 1), c.resample_hz)
     series = linear_detrend(u[:, 0])
+    if kind == "AM":
+        series = series / float(np.mean(values))
     spec = band_spectrum(series, c.resample_hz, band, guard_hz=c.guard_hz)
     peak = spectral_peak(spec)
     total = float(spec.power.sum())
     near = float(spec.power[np.abs(spec.freqs - peak.frequency_hz) <= c.peak_halfwidth_hz].sum())
     concentration = near / total if total > 0 else 0.0
-    valid = (not peak.at_band_edge) and concentration >= c.min_concentration
-    return ModulationEstimate(kind, valid, 60.0 * peak.frequency_hz, concentration, peak.at_band_edge)
+    depth = float(np.sqrt(np.mean(series**2) * concentration))
+    deep_enough = noise_floor is not None and depth >= c.min_depth_to_noise * noise_floor
+    valid = (not peak.at_band_edge) and concentration >= c.min_concentration and deep_enough
+    return ModulationEstimate(
+        kind, valid, 60.0 * peak.frequency_hz, concentration, peak.at_band_edge, depth, noise_floor
+    )
 
 
 def estimate_respiration(
@@ -124,6 +145,7 @@ def estimate_respiration(
     heart_rate_bpm: float | None,
     *,
     algorithm: str,
+    timing_noise_ms: float | None = None,
     config: RespirationConfig | None = None,
 ) -> RespirationEstimate:
     """``beats`` come from ``prv.detect_beats`` (present whenever a heart rate exists)."""
@@ -154,9 +176,18 @@ def estimate_respiration(
     if len(am_t) < c.min_beats or am_t[-1] - am_t[0] + 1.0 / fs < c.min_duration_s * 0.8:
         return failed("too_few_beats", band=band_per_min)
 
+    # FM: interval noise from the calibrated beat-timing noise (sqrt 2: an interval has two beats).
+    # AM: relative amplitude noise sigma_n/A = sigma_t * omega from the uncalibrated spectral estimate; the
+    # calibration factor describes timing error (incl. interpolation jitter), not amplitude noise.
+    fm_floor = None
+    am_floor = None
+    if timing_noise_ms is not None:
+        sigma = timing_noise_ms / 1000.0
+        fm_floor = float(np.sqrt(2.0) * TIMING_NOISE_CALIBRATION * sigma)
+        am_floor = float(np.sqrt(2.0) * sigma * 2.0 * np.pi * heart_rate_bpm / 60.0)
     modulations = [
-        modulation_spectrum_estimate(np.array(am_t), np.array(am_v), "AM", band, c),
-        modulation_spectrum_estimate(np.array(fm_t), np.array(fm_v), "FM", band, c),
+        modulation_spectrum_estimate(np.array(am_t), np.array(am_v), "AM", band, c, am_floor),
+        modulation_spectrum_estimate(np.array(fm_t), np.array(fm_v), "FM", band, c, fm_floor),
     ]
     valid = [m for m in modulations if m.valid]
     if len(valid) < 2:

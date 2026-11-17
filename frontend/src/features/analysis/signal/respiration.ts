@@ -4,10 +4,12 @@
  * limitations are documented there): amplitude (AM) and interval (FM)
  * modulation series from accepted beats, resampled to 4 Hz, linearly
  * detrended, band spectrum from 8 /min up to min(36 /min, 0.45 × heart rate);
- * reported only when both are valid and agree within 4 /min.
+ * reported only when both are valid — including a breathing component at least
+ * `minDepthToNoise` × the noise that beat timing alone would produce — and agree
+ * within 4 /min.
  */
 import { resampleUniform } from './preprocessing'
-import type { BeatSeries } from './prv'
+import { TIMING_NOISE_CALIBRATION, type BeatSeries } from './prv'
 import { bandSpectrum, DEFAULT_RESOLUTION_HZ, spectralPeak } from './spectrum'
 
 export type RespirationFailureReason =
@@ -33,6 +35,7 @@ export interface RespirationConfig {
   guardHz: number
   peakHalfwidthHz: number
   minConcentration: number
+  minDepthToNoise: number
   maxDisagreementPerMin: number
   minDurationS: number
   minBeats: number
@@ -46,6 +49,7 @@ export const DEFAULT_RESPIRATION_CONFIG: RespirationConfig = {
   guardHz: 0.05,
   peakHalfwidthHz: 0.05,
   minConcentration: 0.5,
+  minDepthToNoise: 1.5,
   maxDisagreementPerMin: 4,
   minDurationS: 30,
   minBeats: 20,
@@ -57,6 +61,9 @@ export interface ModulationEstimate {
   ratePerMin: number | null
   concentration: number
   atBandEdge: boolean
+  /** RMS of the breathing component (FM: seconds; AM: fraction of mean amplitude). */
+  depth: number
+  noiseFloor: number | null
 }
 
 export interface RespirationEstimate {
@@ -91,13 +98,20 @@ export function modulationEstimate(
   kind: 'AM' | 'FM',
   band: readonly [number, number],
   c: RespirationConfig = DEFAULT_RESPIRATION_CONFIG,
+  noiseFloor: number | null = null,
 ): ModulationEstimate {
   const { columns } = resampleUniform(
     timesS.map((t) => t * 1000),
     [values],
     c.resampleHz,
   )
-  const series = linearDetrend(columns[0])
+  let series = linearDetrend(columns[0])
+  if (kind === 'AM') {
+    let m = 0
+    for (const v of values) m += v
+    m /= values.length
+    series = series.map((v) => v / m)
+  }
   const spec = bandSpectrum(series, c.resampleHz, band, DEFAULT_RESOLUTION_HZ, c.guardHz)
   const peak = spectralPeak(spec)
   let total = 0
@@ -107,12 +121,18 @@ export function modulationEstimate(
     if (Math.abs(spec.freqs[j] - peak.frequencyHz) <= c.peakHalfwidthHz) near += spec.power[j]
   }
   const concentration = total > 0 ? near / total : 0
+  let ss = 0
+  for (const v of series) ss += v * v
+  const depth = Math.sqrt((ss / series.length) * concentration)
+  const deepEnough = noiseFloor !== null && depth >= c.minDepthToNoise * noiseFloor
   return {
     kind,
-    valid: !peak.atBandEdge && concentration >= c.minConcentration,
+    valid: !peak.atBandEdge && concentration >= c.minConcentration && deepEnough,
     ratePerMin: 60 * peak.frequencyHz,
     concentration,
     atBandEdge: peak.atBandEdge,
+    depth,
+    noiseFloor,
   }
 }
 
@@ -120,7 +140,7 @@ export function estimateRespiration(
   beats: BeatSeries | null,
   fs: number,
   heartRateBpm: number | null,
-  opts: { algorithm: string; config?: RespirationConfig },
+  opts: { algorithm: string; timingNoiseMs?: number | null; config?: RespirationConfig },
 ): RespirationEstimate {
   const c = opts.config ?? DEFAULT_RESPIRATION_CONFIG
   const failed = (
@@ -159,7 +179,14 @@ export function estimateRespiration(
   if (t.length < c.minBeats || t[t.length - 1] - t[0] + 1 / fs < c.minDurationS * 0.8) {
     return failed('too_few_beats', [], bandPerMin)
   }
-  const modulations = [modulationEstimate(t, am, 'AM', band, c), modulationEstimate(t, fm, 'FM', band, c)]
+  // FM floor from the calibrated timing noise (√2: an interval spans two beats); AM floor σₙ/A = σₜ·ω.
+  const sigma = opts.timingNoiseMs == null ? null : opts.timingNoiseMs / 1000
+  const fmFloor = sigma === null ? null : Math.SQRT2 * TIMING_NOISE_CALIBRATION * sigma
+  const amFloor = sigma === null ? null : Math.SQRT2 * sigma * ((2 * Math.PI * heartRateBpm) / 60)
+  const modulations = [
+    modulationEstimate(t, am, 'AM', band, c, amFloor),
+    modulationEstimate(t, fm, 'FM', band, c, fmFloor),
+  ]
   const valid = modulations.filter((m) => m.valid)
   if (valid.length < 2) return failed('no_respiratory_modulation', modulations, bandPerMin)
   const [a, b] = valid

@@ -7,8 +7,8 @@
 | 3 | Webcam acquisition and face detection (permissions, preview, positioning guide, landmarks, lighting/motion/FPS indicators) | ✅ Complete (released as *Preview*) |
 | 4 | rPPG signal extraction (skin ROI, RGB traces, normalisation, GREEN/CHROM/POS/ICA modules with tests) | ✅ Complete (Preview · experimental) |
 | 5 | Heart rate and signal quality (spectral estimate, peak detection, confidence, explicit failure) | ✅ Complete (Preview · values *Estimated*) |
-| 6 | PRV (experimental) and respiratory estimate (experimental) | Next |
-| 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | Planned |
+| 6 | PRV (experimental) and respiratory estimate (experimental) | ✅ Complete (*Experimental*) |
+| 7 | Professional workspace (participants, invitations, consent, reports) and research workspace (raw signals, FFT, algorithm comparison, CSV) | Next |
 | 8 | Enterprise workspace (departments, members, aggregated anonymised statistics, API keys) | Planned |
 | 9 | Subscriptions & billing provider, PDF reports, administration | Planned |
 | 10 | Security hardening, retention jobs, data export, load testing, deployment | Planned |
@@ -67,7 +67,34 @@
   72 → 72.0 bpm, 96 → 96.0 bpm (all algorithms), static → `no_signal`; browser and server heart rates agree
   to 0.01 bpm; no third-party requests; saved values appear on the dashboard as *Estimated*.
 
-## Phase 6 entry notes
+## Phase 6 outcome
+
+- **PRV** (mean IBI, SDNN, RMSSD, pNN50) from narrow-band beat timing, with interval rejection, a spectral
+  beat-timing-noise gate (4 ms) and a reported RMSSD noise floor; SDNN only for about one minute or more.
+- **Breathing rate** from pulse-amplitude and beat-interval modulation; reported only when both are clear,
+  larger than timing noise and agree within 4 /min; band 8 /min up to min(36, 0.45 × heart rate).
+- Both always *Experimental*; explicit failure reasons with guidance; LF/HF not computed.
+- **UI:** PRV and breathing card with interval chart (table view), noise floor, failure explanations, beats
+  CSV; reference check compares RMSSD and breathing; saving stores them; dashboard tiles show them.
+- **Verified** in Chromium (dev and behind Nginx with the production CSP) with a synthetic breathing video
+  (truth RMSSD 46.4 ms, SDNN 38.5 ms, 15 /min → measured 46.9 ms, 38.1 ms, 15 /min, browser = server) and
+  a video without variability or breathing (no breathing rate; RMSSD at the noise floor, flagged as such).
+- **Found and fixed during the phase:** beat-timing noise inflating RMSSD; breathing sidebands counted as noise;
+  slow oscillations and periodic interference read as breathing; intervals only checked for motion at their
+  two beats.
+
+## Phase 7 entry notes
+
+- Professional workspace: participants (pseudonymous codes, encrypted identifiers already modelled),
+  invitations, PROFESSIONAL_ACCESS consent records, sessions conducted for a participant, reports.
+- Research workspace: expose what the engine already computes — raw colour traces, per-algorithm waveforms,
+  spectra, windows, beats — with configurable parameters and CSV export; a validated categorical palette for
+  multi-series charts (see DESIGN_SYSTEM).
+- Validation remains the main scientific open item (reference datasets with contact ground truth; MAE/RMSE,
+  Bland–Altman per algorithm, skin-tone group and lighting), now including PRV and breathing references
+  (ECG or contact PPG, respiration belt or capnography).
+
+## Phase 6 entry notes (historical)
 
 - PRV from the detected beat times (sub-sample peak times are already computed): mean IBI, SDNN, RMSSD, pNN50
   only over artifact-free beat sequences, with outlier-interval rejection; always *Experimental*, always PRV.

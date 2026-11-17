@@ -42,6 +42,7 @@ def analyze_variability(
             result.fs,
             hr.heart_rate_bpm if hr.status == "ok" else None,
             algorithm=name,
+            timing_noise_ms=prv.timing_noise_ms,
             config=respiration_config,
         )
         out[name] = VariabilityResult(prv=prv, respiration=respiration)

@@ -24,6 +24,13 @@ export type PrvFailureReason =
   | 'too_many_artifacts'
   | 'too_few_beats'
 
+/**
+ * The spectral estimate underestimates the beat-timing noise measured against
+ * ground truth by this factor (median on synthetic recordings); used for the
+ * reported noise floors.
+ */
+export const TIMING_NOISE_CALIBRATION = 1.7
+
 export const PRV_FAILURE_MESSAGES: Record<PrvFailureReason, string> = {
   heart_rate_unavailable: 'Pulse-rate variability needs a heart-rate estimate that passed every check.',
   frame_rate_too_low: 'The camera frame rate was too low to time individual beats.',
@@ -95,6 +102,8 @@ export interface PrvEstimate {
   artifactFraction: number
   successiveDifferences: number
   timingNoiseMs: number | null
+  /** RMSSD that timing noise alone would produce (√6 × calibrated timing noise). */
+  rmssdNoiseFloorMs: number | null
   meanIbiMs: number | null
   meanHrBpm: number | null
   sdnnMs: number | null
@@ -231,6 +240,7 @@ export function estimatePrv(
     artifactFraction: 0,
     successiveDifferences: 0,
     timingNoiseMs: null,
+    rmssdNoiseFloorMs: null,
     meanIbiMs: null,
     meanHrBpm: null,
     sdnnMs: null,
@@ -261,6 +271,7 @@ export function estimatePrv(
     artifactFraction: artifact,
     successiveDifferences: idx.successiveDifferences,
     timingNoiseMs: Number.isFinite(sigmaMs) ? sigmaMs : null,
+    rmssdNoiseFloorMs: Number.isFinite(sigmaMs) ? Math.sqrt(6) * TIMING_NOISE_CALIBRATION * sigmaMs : null,
     beatSeries: series,
   }
   if (opts.sourceFps != null && opts.sourceFps < c.minSourceFps) return failed('frame_rate_too_low', counts)

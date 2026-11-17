@@ -178,6 +178,7 @@ class PrvResultIn(StrictIn):
     rmssd_ms: Finite | None = Field(default=None, ge=0, le=500)
     pnn50_pct: Finite | None = Field(default=None, ge=0, le=100)
     timing_noise_ms: Finite | None = Field(default=None, ge=0, le=10_000)
+    rmssd_noise_floor_ms: Finite | None = Field(default=None, ge=0, le=100_000)
     beats: int = Field(ge=0, le=2000)
     intervals_accepted: int = Field(ge=0, le=2000)
     intervals_total: int = Field(ge=0, le=2000)

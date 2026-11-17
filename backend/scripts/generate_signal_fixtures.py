@@ -180,7 +180,19 @@ def variability_fixtures() -> dict:
             dict(duration_s=60, heart_rate_bpm=68, rsa_bpm=5, respiration_hz=0.25, noise_std=0.0, seed=31),
             None,
         ),
-        ("noisy", dict(duration_s=60, heart_rate_bpm=72, rsa_bpm=5, respiration_hz=0.25, noise_std=0.1, seed=8), None),
+        (
+            "noisy",
+            dict(
+                duration_s=60,
+                heart_rate_bpm=72,
+                rsa_bpm=6,
+                respiratory_am=0.3,
+                respiration_hz=0.25,
+                noise_std=0.05,
+                seed=9,
+            ),
+            None,
+        ),
         (
             "movement",
             dict(duration_s=60, heart_rate_bpm=80, rsa_bpm=3, respiration_hz=0.3, noise_std=0.0, seed=32),
@@ -228,6 +240,7 @@ def variability_fixtures() -> dict:
                     "artifact_fraction": p.artifact_fraction,
                     "successive_differences": p.successive_differences,
                     "timing_noise_ms": p.timing_noise_ms,
+                    "rmssd_noise_floor_ms": p.rmssd_noise_floor_ms,
                     "mean_ibi_ms": p.mean_ibi_ms,
                     "mean_hr_bpm": p.mean_hr_bpm,
                     "sdnn_ms": p.sdnn_ms,
@@ -250,6 +263,8 @@ def variability_fixtures() -> dict:
                             "rate_per_min": m.rate_per_min,
                             "concentration": m.concentration,
                             "at_band_edge": m.at_band_edge,
+                            "depth": m.depth,
+                            "noise_floor": m.noise_floor,
                         }
                         for m in r.modulations
                     ],

@@ -299,6 +299,7 @@ def create_session(
         details = {
             "failure_reason": p.failure_reason,
             "timing_noise_ms": p.timing_noise_ms,
+            "rmssd_noise_floor_ms": p.rmssd_noise_floor_ms,
             "beats": p.beats,
             "intervals_accepted": p.intervals_accepted,
             "intervals_total": p.intervals_total,

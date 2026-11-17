@@ -234,10 +234,47 @@ consent is its only legal basis (GDPR art. 17(1)(b)).
 bpm; static video → `no_signal`). Not yet validated on people: skin-tone, lighting and motion performance
 must be measured on reference datasets before any value can be labelled `MEASURED`.
 
-## Physiological values (planned — phase 6)
+## Pulse-rate variability and breathing rate (phase 6, implemented, EXPERIMENTAL)
 
-- PRV (experimental) from the beat times already detected, always labelled PRV, never HRV.
-- Respiratory rate (experimental) from respiratory modulation of the pulse signal.
+Computed after a recording, per algorithm, only when that algorithm's heart rate passed every gate
+(`variability.py` / `variability.ts`, cross-validated on shared fixtures).
+
+```
+pulse signal ─┬─ band-pass ±0.6 Hz around the heart rate ── beats (find_peaks, refractory ½ period,
+              │                                                sub-sample times)
+              │                                                └─ intervals: motion overlap / out of band /
+              │                                                   > 20 % from local median → rejected
+              └─ spectrum around the heart rate ── beat-timing noise σ (median flank noise floor)
+
+PRV:        gates: camera ≥ 25 fps · ≥ 30 s · σ ≤ 4 ms · ≤ 20 % rejected · ≥ 25 intervals
+            indices: mean IBI, SDNN (≥ ~1 min), RMSSD, pNN50 (adjacent accepted intervals only)
+            reported with σ and the RMSSD noise floor √6·1.7·σ
+Breathing:  AM (beat amplitude) and FM (intervals) → 4 Hz → detrend → spectrum 8 /min … min(36, 0.45·HR)
+            each valid if: no edge peak, ≥ 50 % of band power at the peak, component RMS ≥ 1.5 × its
+            timing-noise floor (FM √2·1.7·σ, AM √2·σ·2π·f_HR); rate = mean if both valid and within 4 /min
+```
+
+**Calibration** (synthetic, `backend/scripts/validate_prv_respiration.py`): PRV error with low noise —
+RMSSD p90 7–11 ms, SDNN p90 3.5–5.4 ms, mean IBI ~1 ms; noisier recordings are refused by the timing gate.
+Breathing: 0 of 120 recordings without respiratory modulation reported a rate; with modulation, rates were
+within 0.2 /min (36/40 accepted at low noise, fewer as beat-timing noise grows).
+
+**Findings that shaped the method.** Peak timing on the 0.7–4 Hz signal had 48 ms beat-to-beat error at
+moderate noise (RMSSD inflated 2–10×) → narrow-band timing and a timing-noise gate. The noise estimate's mean
+counted physiological sidebands as noise → median. Slow non-respiratory oscillations (~0.1 Hz) looked like
+breathing → band floor 8 /min. Periodic interference beating with the pulse (and a looped test video)
+produced clean but small "breathing" peaks → minimum size relative to timing noise. Template-matching beat
+timing was evaluated and not adopted.
+
+**Known limits.** RMSSD reads high at low heart rates with strong respiratory amplitude modulation (band-pass
+filtering converts AM into timing modulation; synthetic worst case +30 ms). AM is measured on the narrow-band
+signal and is partly coupled to FM. Periodic interference (e.g. flicker) can still mimic breathing if it is
+large. Frequency-domain PRV (LF/HF) needs minutes of data and is not computed. Nothing is validated on people.
+
+**Storage.** `POST /measurements` accepts optional `prv` and `respiration` results; the server stores
+`PRV_MEAN_IBI`, `PRV_SDNN`, `PRV_RMSSD`, `PRV_PNN50` (ms / %) and `RESPIRATORY_RATE` (breaths/min) as
+`EXPERIMENTAL`, or `UNAVAILABLE` with a NULL value and the reason in `details`; it rejects PRV or breathing
+values when the heart-rate estimate failed. Individual beat times are not stored.
 
 ## Security controls
 

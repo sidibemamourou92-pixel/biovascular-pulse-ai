@@ -75,6 +75,7 @@ def prv_out(p: PrvEstimate) -> PrvOut:
         artifact_fraction=p.artifact_fraction,
         successive_differences=p.successive_differences,
         timing_noise_ms=p.timing_noise_ms,
+        rmssd_noise_floor_ms=p.rmssd_noise_floor_ms,
         mean_ibi_ms=p.mean_ibi_ms,
         mean_hr_bpm=p.mean_hr_bpm,
         sdnn_ms=p.sdnn_ms,
@@ -98,6 +99,8 @@ def respiration_out(r: RespirationEstimate) -> RespirationOut:
                 rate_per_min=m.rate_per_min,
                 concentration=m.concentration,
                 at_band_edge=m.at_band_edge,
+                depth=m.depth,
+                noise_floor=m.noise_floor,
             )
             for m in r.modulations
         ],

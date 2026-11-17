@@ -11,12 +11,12 @@ environments.
 
 ## Status
 
-Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–5 are complete:**
+Development follows the 10-phase plan in [`docs/ROADMAP.md`](docs/ROADMAP.md). **Phases 1–6 are complete:**
 the SaaS foundation, in-browser webcam acquisition with face tracking, pulse-waveform extraction (GREEN,
-CHROM, POS, ICA) and **heart-rate estimation with signal-quality assessment** — reported as *Estimated* with a
-confidence, or as an explicit failure with no value. Heart-rate values have not yet been validated against a
-reference device. PRV and respiration (phase 6) are **not implemented yet**; the UI labels them and never
-simulates them.
+CHROM, POS, ICA), **heart-rate estimation with signal-quality assessment** — reported as *Estimated* with a
+confidence, or as an explicit failure with no value — and **experimental pulse-rate variability (PRV) and
+breathing rate**, each reported only when its own quality gates pass. No value has yet been validated against
+a reference device; camera PRV is never presented as ECG-derived HRV.
 
 | Area | State |
 |---|---|
@@ -31,7 +31,7 @@ simulates them.
 | Webcam acquisition: permissions, live preview, face landmarks, skin regions, lighting / movement / position / FPS checks, timed acquisition with quality verdict — all in the browser | ✅ Phase 3 (Preview) |
 | rPPG signal extraction: GREEN / CHROM / POS / ICA in the browser and in a Python reference engine (cross-validated to ~1e-14), live waveform, motion-artifact flags, CSV export, consented server reference check | ✅ Phase 4 (Preview · experimental) |
 | Heart rate per algorithm (windowed spectral estimate, blind SNR, beat cross-check, confidence, explicit failure), live estimate, per-window chart, consented saving, consent management, dashboard history | ✅ Phase 5 (Preview · values *Estimated*) |
-| PRV (experimental), respiratory rate (experimental) | ⏳ Phase 6 |
+| PRV (mean IBI, SDNN, RMSSD, pNN50) with beat-timing-noise gate and noise floor; breathing rate from pulse amplitude and interval modulation (both must agree and exceed timing noise); interval chart, beats CSV, consented saving | ✅ Phase 6 (*Experimental*) |
 | Professional, research, enterprise workspaces, reports, billing | ⏳ Phases 7–9 |
 
 ## Tech stack
@@ -107,25 +107,28 @@ make test        # backend (pytest, PostgreSQL) + frontend (Vitest)
 make lint        # ruff + eslint + tsc
 ```
 
-- **Backend (209 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
+- **Backend (257 tests):** authentication flows, refresh-token rotation, rate limiting, RBAC, tenant isolation,
   measurement scoping, database integrity constraints (an `UNAVAILABLE` value cannot carry a number),
   encryption at rest, migration integrity; the signal engine (filters vs. SciPy, detrending, resampling,
   illumination compensation, motion detection, each algorithm's validation and recovery of synthetic pulses
   at 55–110 bpm with noise, jitter and darker skin tones, robustness to in-band light flicker, FastICA vs.
   scikit-learn, no fabricated signal from constant input, ICA non-convergence), heart rate (spectrum, peak
   leakage guard, SNR, peak detection vs. SciPy, window statuses, every failure path, noise never yields a
-  value), a check that the shared cross-validation fixtures still match the engine, the `/analysis/rppg`
-  endpoint, measurement saving (consent, server-decided status, rejected fields, plan limit, privacy) and
-  consent withdrawal.
+  value), PRV (index definitions, beat timing vs. ground truth, interval rejection, every gate, timing-noise
+  estimate robust to breathing sidebands) and breathing rate (recovery 9–24 /min, no value without breathing,
+  modulation size vs. timing noise), a check that the shared cross-validation fixtures still match the
+  engine, the `/analysis/rppg` endpoint, measurement saving (consent, server-decided status — PRV and
+  breathing always *Experimental* — rejected fields, plan limit, privacy) and consent withdrawal.
   Tests require PostgreSQL at `TEST_DATABASE_URL` (default `…/biovascular_test`, created automatically by
   the Compose database). **The test database is wiped on every run.**
-- **Frontend (179 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
+- **Frontend (196 tests):** components, API client (refresh-and-retry), auth pages, routing guards, landing
   page, pricing, contact form, dashboard states; camera errors and permission handling, landmark geometry,
   skin-region pixel statistics, quality rules (poor lighting, movement, low FPS, partial / no / multiple
-  faces), acquisition verdicts, the capture state machine, live and recorded heart rate, saving with consent,
-  consent withdrawal, the worker's third-party request guard; and **cross-validation of the browser signal
-  and heart-rate library against the Python/SciPy engine** on shared fixtures (`make fixtures` regenerates
-  them). The SNR threshold calibration is reproducible with `backend/scripts/calibrate_snr_threshold.py`.
+  faces), acquisition verdicts, the capture state machine, live and recorded heart rate, PRV and breathing
+  card, saving with consent, consent withdrawal, the worker's third-party request guard; and
+  **cross-validation of the browser signal, heart-rate, PRV and breathing library against the Python/SciPy
+  engine** on shared fixtures (`make fixtures` regenerates them). Calibrations are reproducible with
+  `backend/scripts/calibrate_snr_threshold.py` and `backend/scripts/validate_prv_respiration.py`.
 
 Any physiological values in tests are synthetic fixtures for software testing only.
 

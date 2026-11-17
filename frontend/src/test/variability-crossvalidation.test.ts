@@ -48,6 +48,7 @@ describe.each(CASES.map((c) => [c.name, c] as const))('%s', (_, c) => {
     expect(prv.successiveDifferences).toBe(e.successive_differences)
     close(prv.artifactFraction, e.artifact_fraction)
     close(prv.timingNoiseMs, e.timing_noise_ms, 1e-8)
+    close(prv.rmssdNoiseFloorMs, e.rmssd_noise_floor_ms, 1e-8)
     close(prv.meanIbiMs, e.mean_ibi_ms)
     close(prv.meanHrBpm, e.mean_hr_bpm)
     close(prv.sdnnMs, e.sdnn_ms, 1e-8)
@@ -59,6 +60,7 @@ describe.each(CASES.map((c) => [c.name, c] as const))('%s', (_, c) => {
   it('reports the same breathing-rate outcome', () => {
     const r = estimateRespiration(prv.beatSeries, FS, heartRate.status === 'ok' ? heartRate.heartRateBpm : null, {
       algorithm: 'POS',
+      timingNoiseMs: prv.timingNoiseMs,
     })
     const e = c.respiration
     expect(r.status).toBe(e.status)
@@ -76,6 +78,8 @@ describe.each(CASES.map((c) => [c.name, c] as const))('%s', (_, c) => {
       expect(m.atBandEdge).toBe(em.at_band_edge)
       close(m.ratePerMin, em.rate_per_min, 1e-8)
       close(m.concentration, em.concentration, 1e-8)
+      close(m.depth, em.depth, 1e-8)
+      close(m.noiseFloor, em.noise_floor, 1e-8)
     })
   })
 })

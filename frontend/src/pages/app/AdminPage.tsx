@@ -848,7 +848,7 @@ export function AdminPage() {
   const [params, setParams] = useSearchParams()
   const tabsId = useId()
   if (!user) return null
-  if (user.role !== 'SUPER_ADMIN') return <NotAvailable workspace="administration area" />
+  if (user.role !== 'SUPER_ADMIN') return <NotAvailable title="The administration area is not part of your account" />
   const tab = (TABS.find((t) => t.id === params.get('tab'))?.id ?? 'overview') as Tab
 
   return (

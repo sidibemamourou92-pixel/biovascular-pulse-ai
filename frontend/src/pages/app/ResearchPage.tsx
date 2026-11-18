@@ -318,7 +318,7 @@ export function ResearchPage() {
   const [algorithm, setAlgorithm] = useState<AlgorithmId>('POS')
   const remembered = lastRecording()
 
-  if (!user?.environments.includes('RESEARCH')) return <NotAvailable workspace="research workspace" />
+  if (!user?.environments.includes('RESEARCH')) return <NotAvailable title="The research workspace is not part of your account" />
 
   const analyse = (src: Source, p: ResearchParameters) => {
     setRunning(true)

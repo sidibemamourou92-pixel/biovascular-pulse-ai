@@ -6,6 +6,8 @@
  * token is an HttpOnly, SameSite=strict cookie scoped to /api/v1/auth that
  * JavaScript cannot read. On a 401 the client refreshes once and retries.
  */
+import { commonMessages } from '@/i18n/common'
+import { getLocale, translate } from '@/i18n/core'
 import type { TokenResponse } from '@/types/api'
 
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
@@ -66,7 +68,7 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(
     response.status,
     body?.error?.code ?? 'http_error',
-    body?.error?.message ?? `Request failed (${response.status})`,
+    body?.error?.message ?? translate(commonMessages, 'errors.requestFailed', { status: response.status }),
     body?.error?.details,
     body?.request_id,
   )
@@ -128,6 +130,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   const send = () => {
     const headers: Record<string, string> = { Accept: 'application/json' }
+    headers['Accept-Language'] = getLocale()
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (clientHeader) Object.assign(headers, CLIENT_HEADER)
     if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`
@@ -185,11 +188,11 @@ export async function downloadFile(path: string, filename: string, query?: Reque
   }
 }
 
-export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+export function errorMessage(error: unknown, fallback?: string): string {
   if (error instanceof ApiError) {
-    if (error.code === 'rate_limited') return 'Too many attempts. Please wait a moment and try again.'
+    if (error.code === 'rate_limited') return translate(commonMessages, 'errors.rateLimited')
     return error.message
   }
-  if (error instanceof TypeError) return 'Unable to reach the server. Check your connection and try again.'
-  return fallback
+  if (error instanceof TypeError) return translate(commonMessages, 'errors.network')
+  return fallback ?? translate(commonMessages, 'errors.generic')
 }

@@ -11,6 +11,9 @@ import { Dialog } from '@/components/ui/Dialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Checkbox, TextAreaField, TextField } from '@/components/ui/Field'
 import { PageLoader } from '@/components/ui/Spinner'
+import { professionalMessages } from '@/features/professional/i18n'
+import { useT } from '@/i18n'
+import { sharedMessages } from '@/i18n/shared'
 import { ApiError, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { formatDate, formatDateTime } from '@/lib/format'
@@ -23,9 +26,11 @@ import {
 } from '@/features/professional/api'
 import { ConsentStatusBadge } from '@/features/professional/components/ConsentStatusBadge'
 import { InvitationLink } from '@/features/professional/components/InvitationLink'
-import { NotAvailable } from '@/features/professional/components/NotAvailable'
+import { ProfessionalNotAvailable } from '@/features/professional/components/NotAvailable'
 
 function AddParticipantDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT(professionalMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const [form, setForm] = useState({ code: '', name: '', email: '', birthYear: '', notes: '', sendEmail: false })
   const [created, setCreated] = useState<{ participant: Participant; invitation: Invitation } | null>(null)
@@ -59,11 +64,11 @@ function AddParticipantDialog({ open, onClose }: { open: boolean; onClose: () =>
     <Dialog
       open={open}
       onClose={close}
-      title={created ? `Participant ${created.participant.pseudonymous_code} added` : 'Add a participant'}
+      title={created ? t('addDialog.addedTitle', { code: created.participant.pseudonymous_code }) : t('addDialog.title')}
       description={
         created
-          ? 'Measurements can be recorded once the participant has given consent through this link.'
-          : 'Only a pseudonymous code is required. Name, email and notes are optional and encrypted at rest.'
+          ? t('addDialog.addedDescription')
+          : t('addDialog.description')
       }
     >
       {created ? (
@@ -74,44 +79,44 @@ function AddParticipantDialog({ open, onClose }: { open: boolean; onClose: () =>
               to={`/app/participants/${created.participant.id}`}
               className="text-sm font-medium text-cyan hover:underline"
             >
-              Open participant
+              {t('addDialog.open')}
             </Link>
-            <Button onClick={close}>Done</Button>
+            <Button onClick={close}>{t('addDialog.done')}</Button>
           </div>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
           <TextField
-            label="Pseudonymous code"
-            hint="Leave empty to generate one (for example P-7K3QX)."
+            label={t('addDialog.code')}
+            hint={t('addDialog.codeHint')}
             value={form.code}
             onChange={(e) => setForm({ ...form, code: e.target.value })}
             error={fieldErrors.pseudonymous_code}
             maxLength={32}
           />
           <TextField
-            label="Name (optional)"
+            label={t('addDialog.name')}
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             error={fieldErrors.display_name}
             maxLength={120}
           />
           <TextField
-            label="Email (optional)"
+            label={t('addDialog.email')}
             type="email"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             error={fieldErrors.contact_email}
           />
           <TextField
-            label="Birth year (optional)"
+            label={t('addDialog.birthYear')}
             inputMode="numeric"
             value={form.birthYear}
             onChange={(e) => setForm({ ...form, birthYear: e.target.value.replace(/\D/g, '').slice(0, 4) })}
             error={fieldErrors.birth_year}
           />
           <TextAreaField
-            label="Notes (optional)"
+            label={t('addDialog.notes')}
             rows={3}
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -119,7 +124,7 @@ function AddParticipantDialog({ open, onClose }: { open: boolean; onClose: () =>
             maxLength={2000}
           />
           <Checkbox
-            label="Email the consent link to this address"
+            label={t('addDialog.sendEmail')}
             checked={form.sendEmail}
             disabled={!form.email.trim()}
             onChange={(e) => setForm({ ...form, sendEmail: e.target.checked })}
@@ -129,10 +134,10 @@ function AddParticipantDialog({ open, onClose }: { open: boolean; onClose: () =>
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={close}>
-              Cancel
+              {ts('actions.cancel')}
             </Button>
             <Button type="submit" loading={create.isPending}>
-              Add and create consent link
+              {t('addDialog.submit')}
             </Button>
           </div>
         </form>
@@ -143,42 +148,42 @@ function AddParticipantDialog({ open, onClose }: { open: boolean; onClose: () =>
 
 export function ParticipantsPage() {
   const { user } = useAuth()
+  const t = useT(professionalMessages)
   const [adding, setAdding] = useState(false)
   const enabled = !!user?.environments.includes('PROFESSIONAL')
   const participants = useQuery({ queryKey: PARTICIPANTS_KEY, queryFn: listParticipants, enabled })
-  if (!enabled) return <NotAvailable workspace="professional workspace" />
+  if (!enabled) return <ProfessionalNotAvailable />
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">Participants</h1>
-            <Badge tone="cyan">Professional</Badge>
+            <h1 className="font-display text-2xl font-semibold sm:text-3xl">{t('list.title')}</h1>
+            <Badge tone="cyan">{t('list.badge')}</Badge>
           </div>
-          <p className="text-muted">People you measure with their explicit, revocable consent.</p>
+          <p className="text-muted">{t('list.subtitle')}</p>
         </div>
         <Button onClick={() => setAdding(true)}>
           <UserPlus className="h-4 w-4" aria-hidden="true" />
-          Add participant
+          {t('list.add')}
         </Button>
       </header>
 
-      <Alert tone="info" title="Consent first">
-        Each participant decides through their own private link. You can record and see their measurements only while
-        their consent is active; if they withdraw it, their stored measurements are deleted.
+      <Alert tone="info" title={t('list.consentTitle')}>
+        {t('list.consentText')}
       </Alert>
 
       <Card>
-        <CardHeader title="All participants" />
+        <CardHeader title={t('list.all')} />
         <CardBody>
           {participants.isPending ? (
             <PageLoader />
           ) : participants.isError ? (
             <Alert tone="danger">{errorMessage(participants.error)}</Alert>
           ) : participants.data.length === 0 ? (
-            <EmptyState icon={Users} title="No participants yet">
-              Add a participant to create their consent link.
+            <EmptyState icon={Users} title={t('list.emptyTitle')}>
+              {t('list.emptyText')}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-line rounded-xl border border-line">
@@ -191,18 +196,18 @@ export function ParticipantsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">
                         {p.pseudonymous_code}
-                        {p.display_name && <span className="ml-2 font-normal text-muted">{p.display_name}</span>}
+                        {p.display_name && <span className="ms-2 font-normal text-muted">{p.display_name}</span>}
                       </span>
                       <span className="block text-xs text-muted">
                         {p.consent?.active
-                          ? `${p.session_count ?? 0} session${p.session_count === 1 ? '' : 's'}${
-                              p.last_session_at ? ` · last ${formatDateTime(p.last_session_at)}` : ''
+                          ? `${t('list.sessions', { count: p.session_count ?? 0 })}${
+                              p.last_session_at ? ` · ${t('list.last', { date: formatDateTime(p.last_session_at) })}` : ''
                             }`
-                          : `Added ${formatDate(p.created_at)}`}
+                          : t('list.added', { date: formatDate(p.created_at) })}
                       </span>
                     </span>
                     <ConsentStatusBadge participant={p} />
-                    <ChevronRight className="h-4 w-4 text-muted" aria-hidden="true" />
+                    <ChevronRight className="h-4 w-4 text-muted rtl:-scale-x-100" aria-hidden="true" />
                   </Link>
                 </li>
               ))}
@@ -210,7 +215,7 @@ export function ParticipantsPage() {
           )}
           <p className="mt-4 flex items-start gap-2 text-xs text-muted">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green" aria-hidden="true" />
-            Names, emails and notes are encrypted at rest. Exports and reports use the pseudonymous code.
+            {t('list.encrypted')}
           </p>
         </CardBody>
       </Card>

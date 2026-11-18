@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { vi } from 'vitest'
 
+import { I18nProvider } from '@/i18n'
 import { AuthProvider } from '@/lib/auth'
 import { createQueryClient, routes as appRoutes } from '@/routes'
 import type { User } from '@/types/api'
@@ -74,7 +75,9 @@ export function renderRoute(path: string, routes: RouteObject[] = appRoutes) {
   const utils = render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RouterProvider router={router} />
+        <I18nProvider>
+          <RouterProvider router={router} />
+        </I18nProvider>
       </AuthProvider>
     </QueryClientProvider>,
   )

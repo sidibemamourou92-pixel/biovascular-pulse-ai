@@ -2,6 +2,9 @@ import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
+
 /**
  * Accessible modal dialog: focus moves into the dialog on open, Tab is
  * trapped inside, Escape and the backdrop close it, and focus returns to the
@@ -20,6 +23,7 @@ export function Dialog({
   description?: ReactNode
   children: ReactNode
 }) {
+  const t = useT(commonMessages)
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descriptionId = useId()
@@ -86,12 +90,12 @@ export function Dialog({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink"
-          aria-label="Close dialog"
+          className="absolute end-4 top-4 rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink"
+          aria-label={t('ui.closeDialog')}
         >
           <X className="h-4 w-4" />
         </button>
-        <h2 id={titleId} className="pr-8 font-display text-lg font-semibold">
+        <h2 id={titleId} className="pe-8 font-display text-lg font-semibold">
           {title}
         </h2>
         {description && (

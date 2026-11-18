@@ -1,92 +1,83 @@
 import { CheckCircle2, CircleDashed, CircleSlash, FlaskConical, Gauge, XCircle } from 'lucide-react'
 
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
+import { translate } from '@/i18n/core'
 import type { QualityClass, SessionStatus, ValueStatus } from '@/types/api'
 
 import { Badge, type BadgeTone } from './Badge'
 
 /** How a physiological value should be interpreted. Always icon + label, never color alone. */
-export const VALUE_STATUS: Record<
-  ValueStatus,
-  { label: string; tone: BadgeTone; icon: typeof CheckCircle2; description: string }
-> = {
-  MEASURED: {
-    label: 'Measured',
-    tone: 'green',
-    icon: CheckCircle2,
-    description: 'Derived directly from a signal that passed all quality checks.',
-  },
-  ESTIMATED: {
-    label: 'Estimated',
-    tone: 'cyan',
-    icon: Gauge,
-    description: 'Computed from the signal with reduced confidence; interpret as an approximation.',
-  },
-  EXPERIMENTAL: {
-    label: 'Experimental',
-    tone: 'warning',
-    icon: FlaskConical,
-    description: 'Produced by a module still under scientific validation. Not for decision-making.',
-  },
-  UNAVAILABLE: {
-    label: 'Unavailable',
-    tone: 'neutral',
-    icon: CircleSlash,
-    description: 'No value: the signal was insufficient or the measurement has not been taken.',
-  },
+export const VALUE_STATUS: Record<ValueStatus, { tone: BadgeTone; icon: typeof CheckCircle2 }> = {
+  MEASURED: { tone: 'green', icon: CheckCircle2 },
+  ESTIMATED: { tone: 'cyan', icon: Gauge },
+  EXPERIMENTAL: { tone: 'warning', icon: FlaskConical },
+  UNAVAILABLE: { tone: 'neutral', icon: CircleSlash },
+}
+
+/** Label and explanation of a value status in the current interface language. */
+export function valueStatusText(status: ValueStatus): { label: string; description: string } {
+  return {
+    label: translate(commonMessages, `valueStatus.${status}.label`),
+    description: translate(commonMessages, `valueStatus.${status}.description`),
+  }
 }
 
 export function ValueStatusBadge({ status }: { status: ValueStatus }) {
-  const { label, tone, icon: Icon, description } = VALUE_STATUS[status]
+  const t = useT(commonMessages)
+  const { tone, icon: Icon } = VALUE_STATUS[status]
   return (
-    <Badge tone={tone} title={description}>
+    <Badge tone={tone} title={t(`valueStatus.${status}.description`)}>
       <Icon className="h-3 w-3" aria-hidden="true" />
-      {label}
+      {t(`valueStatus.${status}.label`)}
     </Badge>
   )
 }
 
-const QUALITY: Record<QualityClass, { label: string; tone: BadgeTone }> = {
-  EXCELLENT: { label: 'Excellent', tone: 'green' },
-  GOOD: { label: 'Good', tone: 'green' },
-  FAIR: { label: 'Fair', tone: 'warning' },
-  POOR: { label: 'Poor', tone: 'danger' },
-  UNUSABLE: { label: 'Unusable', tone: 'danger' },
+const QUALITY_TONE: Record<QualityClass, BadgeTone> = {
+  EXCELLENT: 'green',
+  GOOD: 'green',
+  FAIR: 'warning',
+  POOR: 'danger',
+  UNUSABLE: 'danger',
 }
 
 export function QualityBadge({ quality }: { quality: QualityClass | null }) {
+  const t = useT(commonMessages)
   if (!quality) {
     return (
       <Badge tone="neutral">
         <CircleSlash className="h-3 w-3" aria-hidden="true" />
-        Not assessed
+        {t('quality.notAssessed')}
       </Badge>
     )
   }
-  const { label, tone } = QUALITY[quality]
+  const tone = QUALITY_TONE[quality]
   const Icon = tone === 'green' ? CheckCircle2 : tone === 'warning' ? CircleDashed : XCircle
   return (
     <Badge tone={tone}>
       <Icon className="h-3 w-3" aria-hidden="true" />
-      {label} quality
+      {t(`quality.${quality}`)}
     </Badge>
   )
 }
 
-const SESSION: Record<SessionStatus, { label: string; tone: BadgeTone }> = {
-  PENDING: { label: 'Pending', tone: 'neutral' },
-  IN_PROGRESS: { label: 'In progress', tone: 'cyan' },
-  COMPLETED: { label: 'Completed', tone: 'green' },
-  FAILED: { label: 'Measurement failed', tone: 'danger' },
-  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
+const SESSION_TONE: Record<SessionStatus, BadgeTone> = {
+  PENDING: 'neutral',
+  IN_PROGRESS: 'cyan',
+  COMPLETED: 'green',
+  FAILED: 'danger',
+  CANCELLED: 'neutral',
 }
 
 export function SessionStatusBadge({ status }: { status: SessionStatus }) {
-  const { label, tone } = SESSION[status]
+  const t = useT(commonMessages)
+  const tone = SESSION_TONE[status]
   const Icon = tone === 'green' ? CheckCircle2 : tone === 'danger' ? XCircle : CircleDashed
   return (
     <Badge tone={tone}>
       <Icon className="h-3 w-3" aria-hidden="true" />
-      {label}
+      {t(`sessionStatus.${status}`)}
     </Badge>
   )
 }

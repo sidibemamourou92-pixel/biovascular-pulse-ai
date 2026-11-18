@@ -10,8 +10,11 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Checkbox } from '@/components/ui/Field'
 import { PageLoader } from '@/components/ui/Spinner'
 import { acceptConsent, viewConsent, withdrawConsent, type ConsentView } from '@/features/professional/api'
+import { useLocale, useT } from '@/i18n'
 import { ApiError, errorMessage } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+
+import { publicPageMessages } from './publicPages.i18n'
 
 function ConsentBody({
   data,
@@ -32,49 +35,50 @@ function ConsentBody({
   withdrawn: { deleted_sessions: number } | null
   onWithdraw: () => void
 }) {
+  const t = useT(publicPageMessages)
+  const { locale } = useLocale()
   const who = `${data.professional_name}${data.practice_name ? ` (${data.practice_name})` : ''}`
   return (
     <Card>
       <CardHeader
-        title={`Consent request from ${who}`}
-        description={`Your participant code: ${data.participant_code}${data.profession ? ` · ${data.profession}` : ''}`}
+        title={t('consent.requestFrom', { who })}
+        description={`${t('consent.participantCode', { code: data.participant_code })}${data.profession ? ` · ${data.profession}` : ''}`}
       />
       <CardBody className="space-y-5">
         {withdrawn && (
-          <Alert tone="success" title="Consent withdrawn">
+          <Alert tone="success" title={t('consent.withdrawnTitle')}>
             {withdrawn.deleted_sessions === 0
-              ? 'No stored measurements had to be deleted.'
-              : `${withdrawn.deleted_sessions} stored measurement session${
-                  withdrawn.deleted_sessions === 1 ? ' was' : 's were'
-                } permanently deleted.`}
+              ? t('consent.noneDeleted')
+              : t('consent.deleted', { count: withdrawn.deleted_sessions })}
           </Alert>
         )}
         {data.status === 'active' && (
-          <Alert tone="success" title="You have given consent">
-            Given on {formatDateTime(data.granted_at)}. You can withdraw it at any time on this page.
+          <Alert tone="success" title={t('consent.givenTitle')}>
+            {t('consent.givenText', { date: formatDateTime(data.granted_at) })}
           </Alert>
         )}
         {data.status === 'withdrawn' && !withdrawn && (
-          <Alert tone="info" title="Consent withdrawn">
-            You withdrew your consent on {formatDateTime(data.withdrawn_at)}; your stored measurements were deleted.
+          <Alert tone="info" title={t('consent.withdrawnTitle')}>
+            {t('consent.withdrawnText', { date: formatDateTime(data.withdrawn_at) })}
           </Alert>
         )}
         {data.status === 'expired' && (
-          <Alert tone="warning" title="This link has expired">
-            Ask {data.professional_name} for a new link if you want to take part.
+          <Alert tone="warning" title={t('consent.expiredTitle')}>
+            {t('consent.expiredText', { name: data.professional_name })}
           </Alert>
         )}
         {data.status === 'revoked' && (
-          <Alert tone="warning" title="This link has been replaced">
-            {data.professional_name} created a newer link; only the most recent one works.
+          <Alert tone="warning" title={t('consent.replacedTitle')}>
+            {t('consent.replacedText', { name: data.professional_name })}
           </Alert>
         )}
 
         <section aria-labelledby="statements-title" className="space-y-2">
           <h2 id="statements-title" className="text-sm font-semibold">
-            What you {data.status === 'active' ? 'agreed to' : 'are asked to agree to'}
+            {data.status === 'active' ? t('consent.agreedTo') : t('consent.askedToAgree')}
           </h2>
-          <ul className="space-y-2">
+          {/* The statements are the recorded legal text, shown verbatim as stored with the consent. */}
+          <ul className="space-y-2" lang="en">
             {data.statements.map((s) => (
               <li key={s} className="flex gap-2 text-sm text-muted">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan" aria-hidden="true" />
@@ -82,23 +86,20 @@ function ConsentBody({
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted">Policy version {data.policy_version}.</p>
+          <p className="text-xs text-muted">
+            {t('consent.policyVersion', { version: data.policy_version })}
+            {locale !== 'en' && ` ${t('consent.statementsNote')}`}
+          </p>
         </section>
 
         {data.status === 'pending' && (
           <div className="space-y-3 rounded-xl border border-line bg-canvas/50 p-4">
-            <Checkbox
-              label="I have read the above and I agree."
-              checked={agreed}
-              onChange={(e) => onAgreedChange(e.target.checked)}
-            />
+            <Checkbox label={t('consent.agree')} checked={agreed} onChange={(e) => onAgreedChange(e.target.checked)} />
             <div className="flex flex-wrap items-center gap-3">
               <Button disabled={!agreed} loading={accepting} onClick={onAccept}>
-                Give my consent
+                {t('consent.give')}
               </Button>
-              <span className="text-xs text-muted">
-                To decline, simply close this page. This link can be used until {formatDateTime(data.expires_at)}.
-              </span>
+              <span className="text-xs text-muted">{t('consent.decline', { date: formatDateTime(data.expires_at) })}</span>
             </div>
             {acceptError && <Alert tone="danger">{acceptError}</Alert>}
           </div>
@@ -106,7 +107,7 @@ function ConsentBody({
 
         {data.status === 'active' && (
           <Button variant="danger" onClick={onWithdraw}>
-            Withdraw my consent
+            {t('consent.withdraw')}
           </Button>
         )}
       </CardBody>
@@ -120,6 +121,7 @@ function ConsentBody({
  * not appear in any server log; it is sent to the API only in request bodies.
  */
 export function ConsentPage() {
+  const t = useT(publicPageMessages)
   const location = useLocation()
   const token = decodeURIComponent(location.hash.replace(/^#/, ''))
   const queryClient = useQueryClient()
@@ -141,15 +143,13 @@ export function ConsentPage() {
 
   let body
   if (!token) {
-    body = <Alert tone="info">This page opens from the private consent link you received.</Alert>
+    body = <Alert tone="info">{t('consent.noToken')}</Alert>
   } else if (view.isPending) {
     body = <PageLoader />
   } else if (view.isError) {
     body = (
-      <Alert tone="danger" title="This link cannot be used">
-        {view.error instanceof ApiError && view.error.status === 404
-          ? 'The link is not valid. Check that you copied it completely, or ask for a new one.'
-          : errorMessage(view.error)}
+      <Alert tone="danger" title={t('linkInvalidTitle')}>
+        {view.error instanceof ApiError && view.error.status === 404 ? t('linkInvalidText') : errorMessage(view.error)}
       </Alert>
     )
   } else {
@@ -170,18 +170,18 @@ export function ConsentPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-12 sm:py-16">
       <header className="space-y-2">
-        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Your consent</h1>
+        <h1 className="font-display text-2xl font-semibold sm:text-3xl">{t('consent.title')}</h1>
         <p className="flex items-start gap-2 text-sm text-muted">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
-          Keep this link private: it is how you review or withdraw your consent. You do not need an account.
+          {t('consent.keepPrivate')}
         </p>
       </header>
       {body}
       <Dialog
         open={confirmWithdraw}
         onClose={() => setConfirmWithdraw(false)}
-        title="Withdraw your consent?"
-        description="Your stored measurements are permanently deleted and no new sessions can be recorded. This cannot be undone."
+        title={t('consent.confirmTitle')}
+        description={t('consent.confirmText')}
       >
         {withdraw.isError && (
           <Alert tone="danger" className="mb-4">
@@ -190,10 +190,10 @@ export function ConsentPage() {
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setConfirmWithdraw(false)}>
-            Cancel
+            {t('consent.cancel')}
           </Button>
           <Button variant="danger" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>
-            Withdraw and delete my data
+            {t('consent.confirm')}
           </Button>
         </div>
       </Dialog>

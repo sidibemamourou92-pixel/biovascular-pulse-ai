@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { getLocale } from '@/i18n/core'
 import { api, refreshSession, setAccessToken, setSessionExpiredHandler } from '@/lib/api'
 import type { AccountType, TokenResponse, User } from '@/types/api'
 
@@ -79,7 +80,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const register = useCallback(
-    async (input: RegisterInput) => accept(await api.post<TokenResponse>('/auth/register', input, { auth: false })),
+    async (input: RegisterInput) => {
+      const data = await api.post<TokenResponse>('/auth/register', input, { auth: false })
+      // New accounts start in English: carry over the language the visitor was already using.
+      const locale = getLocale()
+      if (data.user.locale !== locale) {
+        setAccessToken(data.access_token)
+        try {
+          data.user = await api.patch<User>('/users/me', { locale })
+        } catch {
+          // Keep the default language; it can be changed later in Settings.
+        }
+      }
+      return accept(data)
+    },
     [accept],
   )
 

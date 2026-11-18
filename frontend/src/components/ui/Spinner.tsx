@@ -1,3 +1,5 @@
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
 import { cn } from '@/lib/cn'
 
 export function Spinner({ className, label }: { className?: string; label?: string }) {
@@ -12,10 +14,11 @@ export function Spinner({ className, label }: { className?: string; label?: stri
   )
 }
 
-export function PageLoader({ label = 'Loading…' }: { label?: string }) {
+export function PageLoader({ label }: { label?: string }) {
+  const t = useT(commonMessages)
   return (
     <div className="flex min-h-[40vh] items-center justify-center text-cyan">
-      <Spinner label={label} />
+      <Spinner label={label ?? t('ui.loading')} />
     </div>
   )
 }

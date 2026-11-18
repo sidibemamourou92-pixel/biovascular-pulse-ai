@@ -104,7 +104,7 @@ describe('Landing page', () => {
     expect(form.getByText(/Please consent/)).toBeInTheDocument()
     await userEvent.click(form.getByRole('checkbox'))
     await userEvent.click(form.getByRole('button', { name: 'Send message' }))
-    expect(await form.findByText(/your message has been received/)).toBeInTheDocument()
+    expect(await form.findByText(/we received your message/)).toBeInTheDocument()
     expect(sent).toMatchObject({ topic: 'RESEARCH', consent: true, email: 'lab@university.example.org' })
   })
 })

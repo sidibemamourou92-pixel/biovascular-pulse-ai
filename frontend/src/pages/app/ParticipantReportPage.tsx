@@ -8,14 +8,16 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Field'
 import { PageLoader } from '@/components/ui/Spinner'
-import { VALUE_STATUS } from '@/components/ui/StatusBadges'
+import { valueStatusText } from '@/components/ui/StatusBadges'
 import {
   getParticipant,
   getParticipantSession,
   listParticipantSessions,
   PARTICIPANTS_KEY,
 } from '@/features/professional/api'
-import { NotAvailable } from '@/features/professional/components/NotAvailable'
+import { ProfessionalNotAvailable } from '@/features/professional/components/NotAvailable'
+import { professionalMessages } from '@/features/professional/i18n'
+import { useT } from '@/i18n'
 import { errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { describeFailureReason, formatDate, formatDateTime, formatNumber } from '@/lib/format'
@@ -24,19 +26,20 @@ import { PdfReportButton } from '@/features/billing/components/PdfReportButton'
 
 const MAX_SESSIONS = 50
 
-function val(s: SessionDetail, t: MetricType): MetricValue | undefined {
-  return s.measurements.find((m) => m.metric_type === t)
+function val(s: SessionDetail, type: MetricType): MetricValue | undefined {
+  return s.measurements.find((m) => m.metric_type === type)
 }
 
 function text(m: MetricValue | undefined, digits: number, unit = true) {
   if (!m || m.value === null || m.value_status === 'UNAVAILABLE') return '—'
-  return `${formatNumber(m.value, digits)}${unit ? ` ${m.unit}` : ''} (${VALUE_STATUS[m.value_status].label})`
+  return `${formatNumber(m.value, digits)}${unit ? ` ${m.unit}` : ''} (${valueStatusText(m.value_status).label})`
 }
 
 /** Printable participant report (print or "Save as PDF" from the browser). Derived values only. */
 export function ParticipantReportPage() {
   const { participantId = '' } = useParams()
   const { user } = useAuth()
+  const t = useT(professionalMessages)
   const [includeName, setIncludeName] = useState(false)
   const enabled = !!user?.environments.includes('PROFESSIONAL')
   const participant = useQuery({
@@ -56,7 +59,7 @@ export function ParticipantReportPage() {
       queryFn: () => getParticipantSession(participantId, sid),
     })),
   })
-  if (!enabled) return <NotAvailable workspace="professional workspace" />
+  if (!enabled) return <ProfessionalNotAvailable />
   if (participant.isPending || list.isPending || details.some((d) => d.isPending)) return <PageLoader />
   const error = participant.error ?? list.error ?? details.find((d) => d.error)?.error
   if (error) return <Alert tone="danger">{errorMessage(error)}</Alert>
@@ -76,24 +79,24 @@ export function ParticipantReportPage() {
           to={`/app/participants/${p.id}`}
           className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to {p.pseudonymous_code}
+          <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
+          {t('report.back', { code: p.pseudonymous_code })}
         </Link>
         <div className="flex flex-wrap items-center gap-4">
           <Checkbox
-            label="Include the participant's name"
+            label={t('report.includeName')}
             checked={includeName}
             onChange={(e) => setIncludeName(e.target.checked)}
           />
           <Button onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden="true" />
-            Print or save as PDF
+            {t('report.print')}
           </Button>
           <PdfReportButton
             path={`/reports/participants/${p.id}.pdf`}
             filename={`report-${p.pseudonymous_code}.pdf`}
             query={{ include_name: includeName ? 'true' : undefined }}
-            label="Branded PDF"
+            label={t('report.branded')}
           />
         </div>
       </div>
@@ -101,27 +104,27 @@ export function ParticipantReportPage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
         <div>
           <Logo />
-          <h1 className="mt-4 font-display text-2xl font-semibold">Measurement report — {p.pseudonymous_code}</h1>
+          <h1 className="mt-4 font-display text-2xl font-semibold">{t('report.title', { code: p.pseudonymous_code })}</h1>
           {includeName && p.display_name && <p className="text-muted">{p.display_name}</p>}
         </div>
         <dl className="text-sm">
           <div className="flex gap-2">
-            <dt className="text-muted">Prepared by</dt>
+            <dt className="text-muted">{t('report.preparedBy')}</dt>
             <dd>
               {user!.full_name}
               {profile?.practice_name ? `, ${profile.practice_name}` : ''}
             </dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-muted">Generated</dt>
+            <dt className="text-muted">{t('report.generated')}</dt>
             <dd>{formatDateTime(new Date().toISOString())}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-muted">Consent</dt>
+            <dt className="text-muted">{t('report.consent')}</dt>
             <dd>
               {p.consent?.active
-                ? `given ${formatDate(p.consent.granted_at)} (policy ${p.consent.policy_version})`
-                : 'not active'}
+                ? t('report.consentGiven', { date: formatDate(p.consent.granted_at), version: p.consent.policy_version ?? '—' })
+                : t('report.consentInactive')}
             </dd>
           </div>
         </dl>
@@ -129,49 +132,55 @@ export function ParticipantReportPage() {
 
       <section aria-labelledby="summary-title" className="space-y-2">
         <h2 id="summary-title" className="font-semibold">
-          Summary
+          {t('report.summary')}
         </h2>
         <ul className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
           <li>
-            Sessions: {sessions.length} ({completed} with a heart-rate estimate, {sessions.length - completed} without)
+            {t('report.sessionsLine', { total: sessions.length, withHr: completed, without: sessions.length - completed })}
           </li>
           {sessions.length > 0 && (
             <li>
-              Period: {formatDate(sessions[0].started_at)} – {formatDate(sessions[sessions.length - 1].started_at)}
+              {t('report.period', {
+                from: formatDate(sessions[0].started_at),
+                to: formatDate(sessions[sessions.length - 1].started_at),
+              })}
             </li>
           )}
           {accepted.length > 0 && (
             <li>
-              Heart rate (estimated): mean {formatNumber(accepted.reduce((a, b) => a + b, 0) / accepted.length, 0)} bpm,
-              range {formatNumber(Math.min(...accepted), 0)}–{formatNumber(Math.max(...accepted), 0)} bpm
+              {t('report.heartRate', {
+                mean: formatNumber(accepted.reduce((a, b) => a + b, 0) / accepted.length, 0),
+                min: formatNumber(Math.min(...accepted), 0),
+                max: formatNumber(Math.max(...accepted), 0),
+              })}
             </li>
           )}
-          {(list.data?.total ?? 0) > MAX_SESSIONS && <li>Showing the {MAX_SESSIONS} most recent sessions.</li>}
+          {(list.data?.total ?? 0) > MAX_SESSIONS && <li>{t('report.showing', { count: MAX_SESSIONS })}</li>}
         </ul>
       </section>
 
       <section aria-labelledby="sessions-title" className="space-y-2">
         <h2 id="sessions-title" className="font-semibold">
-          Sessions
+          {t('report.sessions')}
         </h2>
         <div className="overflow-x-auto rounded-xl border border-line print:overflow-visible">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-start text-sm">
             <thead className="bg-raised text-xs text-muted">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Date
+                  {t('report.date')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Heart rate
+                  {t('report.hr')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  PRV · RMSSD
+                  {t('report.prv')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Breathing
+                  {t('report.breathing')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Quality
+                  {t('report.quality')}
                 </th>
               </tr>
             </thead>
@@ -187,7 +196,7 @@ export function ParticipantReportPage() {
                   </td>
                   <td className="px-3 py-2">{text(val(s, 'PRV_RMSSD'), 0)}</td>
                   <td className="px-3 py-2">{text(val(s, 'RESPIRATORY_RATE'), 1)}</td>
-                  <td className="px-3 py-2">{s.quality_class ? s.quality_class.toLowerCase() : '—'}</td>
+                  <td className="px-3 py-2">{s.quality_class ? t(`report.qualityClass.${s.quality_class}`) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -196,13 +205,8 @@ export function ParticipantReportPage() {
       </section>
 
       <footer className="space-y-1 border-t border-line pt-4 text-xs leading-relaxed text-muted">
-        <p>
-          Values are derived from webcam video processed on the device; no video was recorded or uploaded. Heart rate is
-          a camera-based estimate (not yet validated against a reference device). Pulse-rate variability (PRV) is
-          camera-derived and is not ECG-based heart-rate variability (HRV); PRV and breathing rate are experimental. “—”
-          means no value was reported because the signal quality was insufficient.
-        </p>
-        <p>BioVascular Pulse AI is not a medical device and does not provide a diagnosis.</p>
+        <p>{t('report.footer')}</p>
+        <p>{t('report.notDevice')}</p>
       </footer>
     </article>
   )

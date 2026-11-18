@@ -27,8 +27,12 @@ import {
 } from '@/features/professional/api'
 import { ConsentStatusBadge } from '@/features/professional/components/ConsentStatusBadge'
 import { InvitationLink } from '@/features/professional/components/InvitationLink'
-import { NotAvailable } from '@/features/professional/components/NotAvailable'
+import { ProfessionalNotAvailable } from '@/features/professional/components/NotAvailable'
 import { SessionComparison } from '@/features/professional/components/SessionComparison'
+import { professionalMessages } from '@/features/professional/i18n'
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
+import { sharedMessages } from '@/i18n/shared'
 import { errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
@@ -56,6 +60,7 @@ function dailyHeartRate(sessions: SessionSummary[]): DailyMetricPoint[] {
 }
 
 function ConsentCard({ participant, onInvited }: { participant: Participant; onInvited: (i: Invitation) => void }) {
+  const t = useT(professionalMessages)
   const queryClient = useQueryClient()
   const invite = useMutation({
     mutationFn: () => createInvitation(participant.id, false),
@@ -67,30 +72,24 @@ function ConsentCard({ participant, onInvited }: { participant: Participant; onI
   const c = participant.consent
   return (
     <Card>
-      <CardHeader title="Consent" actions={<ConsentStatusBadge participant={participant} />} />
+      <CardHeader title={t('detail.consent')} actions={<ConsentStatusBadge participant={participant} />} />
       <CardBody className="space-y-3 text-sm">
         {c?.active ? (
           <p className="text-muted">
-            Given by the participant on {formatDateTime(c.granted_at)} (policy {c.policy_version}). They can withdraw it
-            at any time with their private link; their measurements would then be deleted.
+            {t('detail.consentGiven', { date: formatDateTime(c.granted_at), version: c.policy_version ?? '—' })}
           </p>
         ) : participant.status === 'WITHDRAWN' ? (
-          <p className="text-muted">
-            Withdrawn on {formatDateTime(c?.withdrawn_at ?? null)}. Their stored measurements were deleted. You can send
-            a new link to ask again.
-          </p>
+          <p className="text-muted">{t('detail.consentWithdrawn', { date: formatDateTime(c?.withdrawn_at ?? null) })}</p>
         ) : (
           <p className="text-muted">
-            Waiting for the participant to respond
             {participant.invitation_pending
-              ? ` (link valid until ${formatDateTime(participant.invitation_expires_at)})`
-              : ' — the link has expired'}
-            . No measurement can be recorded or viewed until they consent.
+              ? t('detail.waitingValid', { date: formatDateTime(participant.invitation_expires_at) })
+              : t('detail.waitingExpired')}
           </p>
         )}
         <Button variant="secondary" size="sm" loading={invite.isPending} onClick={() => invite.mutate()}>
           <Link2 className="h-4 w-4" aria-hidden="true" />
-          {c?.active ? 'Replace their private link' : 'Create a new consent link'}
+          {c?.active ? t('detail.replaceLink') : t('detail.newLink')}
         </Button>
         {invite.isError && <Alert tone="danger">{errorMessage(invite.error)}</Alert>}
       </CardBody>
@@ -99,6 +98,7 @@ function ConsentCard({ participant, onInvited }: { participant: Participant; onI
 }
 
 function DetailsCard({ participant }: { participant: Participant }) {
+  const t = useT(professionalMessages)
   const queryClient = useQueryClient()
   const [notes, setNotes] = useState(participant.notes ?? '')
   const save = useMutation({
@@ -107,24 +107,24 @@ function DetailsCard({ participant }: { participant: Participant }) {
   })
   return (
     <Card>
-      <CardHeader title="Details" description="Encrypted at rest; never included in exports or reports by default." />
+      <CardHeader title={t('detail.details')} description={t('detail.detailsDescription')} />
       <CardBody className="space-y-3 text-sm">
         <dl className="grid gap-2 sm:grid-cols-3">
           <div>
-            <dt className="text-xs text-muted">Name</dt>
+            <dt className="text-xs text-muted">{t('detail.name')}</dt>
             <dd>{participant.display_name ?? '—'}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted">Email</dt>
+            <dt className="text-xs text-muted">{t('detail.email')}</dt>
             <dd className="break-all">{participant.contact_email ?? '—'}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted">Birth year</dt>
+            <dt className="text-xs text-muted">{t('detail.birthYear')}</dt>
             <dd>{participant.birth_year ?? '—'}</dd>
           </div>
         </dl>
         <TextAreaField
-          label="Notes"
+          label={t('detail.notes')}
           rows={3}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
@@ -132,9 +132,9 @@ function DetailsCard({ participant }: { participant: Participant }) {
         />
         <div className="flex items-center gap-3">
           <Button size="sm" variant="secondary" loading={save.isPending} onClick={() => save.mutate()}>
-            Save notes
+            {t('detail.saveNotes')}
           </Button>
-          {save.isSuccess && <span className="text-xs text-muted">Saved.</span>}
+          {save.isSuccess && <span className="text-xs text-muted">{t('detail.saved')}</span>}
         </div>
         {save.isError && <Alert tone="danger">{errorMessage(save.error)}</Alert>}
       </CardBody>
@@ -143,6 +143,8 @@ function DetailsCard({ participant }: { participant: Participant }) {
 }
 
 function SessionsCard({ participant }: { participant: Participant }) {
+  const t = useT(professionalMessages)
+  const tc = useT(commonMessages)
   const [selected, setSelected] = useState<string[]>([])
   const [exportError, setExportError] = useState<string | null>(null)
   const sessions = useQuery({
@@ -162,13 +164,13 @@ function SessionsCard({ participant }: { participant: Participant }) {
   return (
     <Card>
       <CardHeader
-        title="Sessions"
-        description="Select two sessions to compare them."
+        title={t('detail.sessions')}
+        description={t('detail.sessionsDescription')}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={exportCsv} disabled={items.length === 0}>
               <Download className="h-4 w-4" aria-hidden="true" />
-              Export CSV
+              {t('detail.exportCsv')}
             </Button>
             <Link
               to={`/app/participants/${participant.id}/report`}
@@ -180,7 +182,7 @@ function SessionsCard({ participant }: { participant: Participant }) {
               aria-disabled={items.length === 0}
             >
               <FileText className="h-4 w-4" aria-hidden="true" />
-              Printable report
+              {t('detail.report')}
             </Link>
           </div>
         }
@@ -192,31 +194,31 @@ function SessionsCard({ participant }: { participant: Participant }) {
         ) : sessions.isError ? (
           <Alert tone="danger">{errorMessage(sessions.error)}</Alert>
         ) : items.length === 0 ? (
-          <EmptyState icon={HeartPulse} title="No sessions yet">
-            Record a session with this participant from live analysis.
+          <EmptyState icon={HeartPulse} title={t('detail.emptyTitle')}>
+            {t('detail.emptyText')}
           </EmptyState>
         ) : (
           <>
             {dailyHeartRate(items).length > 1 && <HeartRateTrend points={dailyHeartRate(items)} />}
             <div className="overflow-x-auto rounded-xl border border-line">
-              <table className="w-full text-left text-sm">
-                <caption className="sr-only">Participant sessions</caption>
+              <table className="w-full text-start text-sm">
+                <caption className="sr-only">{t('detail.caption')}</caption>
                 <thead className="bg-raised text-xs text-muted">
                   <tr>
                     <th scope="col" className="w-10 px-3 py-2.5 font-medium">
-                      <span className="sr-only">Compare</span>
+                      <span className="sr-only">{t('detail.compare')}</span>
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Date
+                      {tc('sessionTable.date')}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Status
+                      {tc('sessionTable.status')}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Heart rate
+                      {tc('sessionTable.heartRate')}
                     </th>
                     <th scope="col" className="hidden px-3 py-2.5 font-medium md:table-cell">
-                      Signal quality
+                      {tc('sessionTable.quality')}
                     </th>
                   </tr>
                 </thead>
@@ -232,7 +234,7 @@ function SessionsCard({ participant }: { participant: Participant }) {
                             className="h-4 w-4 accent-cyan"
                             checked={selected.includes(s.id)}
                             onChange={() => toggle(s.id)}
-                            aria-label={`Compare session of ${formatDateTime(s.started_at)}`}
+                            aria-label={t('detail.compareSession', { date: formatDateTime(s.started_at) })}
                           />
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap">{formatDateTime(s.started_at)}</td>
@@ -261,7 +263,7 @@ function SessionsCard({ participant }: { participant: Participant }) {
               <SessionComparison participantId={participant.id} sessionIds={[selected[0], selected[1]]} />
             ) : (
               <p className="text-xs text-muted">
-                {selected.length === 1 ? 'Select one more session to compare.' : 'Select two sessions to compare.'}
+                {selected.length === 1 ? t('detail.selectOneMore') : t('detail.selectTwo')}
               </p>
             )}
           </>
@@ -274,6 +276,8 @@ function SessionsCard({ participant }: { participant: Participant }) {
 export function ParticipantDetailPage() {
   const { participantId = '' } = useParams()
   const { user } = useAuth()
+  const t = useT(professionalMessages)
+  const ts = useT(sharedMessages)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [invitation, setInvitation] = useState<Invitation | null>(null)
@@ -291,7 +295,7 @@ export function ParticipantDetailPage() {
       navigate('/app/participants', { replace: true })
     },
   })
-  if (!enabled) return <NotAvailable workspace="professional workspace" />
+  if (!enabled) return <ProfessionalNotAvailable />
   if (participant.isPending) return <PageLoader />
   if (participant.isError) return <Alert tone="danger">{errorMessage(participant.error)}</Alert>
   const p = participant.data
@@ -300,29 +304,29 @@ export function ParticipantDetailPage() {
   return (
     <div className="space-y-6">
       <Link to="/app/participants" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Participants
+        <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
+        {t('detail.back')}
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">{p.pseudonymous_code}</h1>
-          <p className="text-muted">{p.display_name ?? 'No name recorded'}</p>
+          <p className="text-muted">{p.display_name ?? t('detail.noName')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {active ? (
             <Link to={`/app/analysis?participant=${p.id}`} className={buttonClasses('primary', 'md')}>
               <Activity className="h-4 w-4" aria-hidden="true" />
-              Measure this participant
+              {t('detail.measure')}
             </Link>
           ) : (
-            <Button disabled title="Available once the participant has given consent">
+            <Button disabled title={t('detail.measureDisabled')}>
               <Activity className="h-4 w-4" aria-hidden="true" />
-              Measure this participant
+              {t('detail.measure')}
             </Button>
           )}
           <Button variant="danger" onClick={() => setConfirmDelete(true)}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Delete
+            {ts('actions.delete')}
           </Button>
         </div>
       </header>
@@ -336,10 +340,10 @@ export function ParticipantDetailPage() {
         <SessionsCard participant={p} />
       ) : (
         <Card>
-          <CardHeader title="Sessions" />
+          <CardHeader title={t('detail.sessions')} />
           <CardBody>
-            <EmptyState icon={HeartPulse} title="Not accessible without consent">
-              Measurements can only be recorded and viewed while the participant&apos;s consent is active.
+            <EmptyState icon={HeartPulse} title={t('detail.noAccessTitle')}>
+              {t('detail.noAccessText')}
             </EmptyState>
           </CardBody>
         </Card>
@@ -348,8 +352,8 @@ export function ParticipantDetailPage() {
       <Dialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        title={`Delete ${p.pseudonymous_code}?`}
-        description="The participant, their consent records and all their measurements are permanently deleted."
+        title={t('detail.deleteTitle', { code: p.pseudonymous_code })}
+        description={t('detail.deleteText')}
       >
         {remove.isError && (
           <Alert tone="danger" className="mb-4">
@@ -358,10 +362,10 @@ export function ParticipantDetailPage() {
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
-            Cancel
+            {ts('actions.cancel')}
           </Button>
           <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
-            Delete permanently
+            {t('detail.deleteConfirm')}
           </Button>
         </div>
       </Dialog>

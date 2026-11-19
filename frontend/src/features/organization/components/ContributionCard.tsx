@@ -10,10 +10,12 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Checkbox } from '@/components/ui/Field'
 import { PageLoader } from '@/components/ui/Spinner'
 import { CONSENTS_QUERY_KEY } from '@/features/analysis/measurementApi'
+import { Trans, useT } from '@/i18n'
 import { errorMessage } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 
 import { getContribution, orgKeys, setContribution } from '../api'
+import { organizationMessages } from '../i18n'
 
 /** The member's own choice to count toward the organisation's anonymised statistics (opt-in). */
 export function ContributionCard({
@@ -23,6 +25,7 @@ export function ContributionCard({
   organizationId: string
   organizationName: string
 }) {
+  const t = useT(organizationMessages)
   const queryClient = useQueryClient()
   const [agreed, setAgreed] = useState(false)
   const contribution = useQuery({
@@ -42,12 +45,12 @@ export function ContributionCard({
   return (
     <Card>
       <CardHeader
-        title="Your participation"
-        description={`Whether your saved results count toward ${organizationName}'s anonymised statistics. Only you can see or change this.`}
+        title={t('contribution.title')}
+        description={t('contribution.description', { org: organizationName })}
         actions={
           contribution.data && (
             <Badge tone={contribution.data.contributing ? 'green' : 'neutral'}>
-              {contribution.data.contributing ? 'Contributing' : 'Not contributing'}
+              {contribution.data.contributing ? t('contribution.contributing') : t('contribution.notContributing')}
             </Badge>
           )
         }
@@ -60,25 +63,30 @@ export function ContributionCard({
         ) : (
           <>
             {contribution.data.contributing && (
-              <Alert tone="success" title="You are contributing">
-                Since {formatDateTime(contribution.data.since)}. Measurements you saved before then are not included.
+              <Alert tone="success" title={t('contribution.activeTitle')}>
+                {t('contribution.activeText', { date: formatDateTime(contribution.data.since) })}
               </Alert>
             )}
             {!contribution.data.history_enabled && (
               <Alert tone="info">
-                You have not agreed to save measurements to your account, so there is nothing to count yet. Results are
-                saved from{' '}
-                <Link to="/app/analysis" className="font-medium text-cyan underline-offset-2 hover:underline">
-                  Live analysis
-                </Link>{' '}
-                when you choose to.
+                <Trans
+                  text={t('contribution.noHistory')}
+                  tags={{
+                    link: (chunk) => (
+                      <Link to="/app/analysis" className="font-medium text-cyan underline-offset-2 hover:underline">
+                        {chunk}
+                      </Link>
+                    ),
+                  }}
+                />
               </Alert>
             )}
             <section aria-labelledby="contribution-statements" className="space-y-2">
               <h3 id="contribution-statements" className="text-sm font-semibold">
-                {contribution.data.contributing ? 'What you agreed to' : 'What contributing means'}
+                {contribution.data.contributing ? t('contribution.agreedTo') : t('contribution.means')}
               </h3>
-              <ul className="space-y-2">
+              {/* Consent statements are the recorded text, shown verbatim as stored by the server. */}
+              <ul className="space-y-2" lang="en">
                 {contribution.data.statements.map((s) => (
                   <li key={s} className="flex gap-2 text-sm text-muted">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan" aria-hidden="true" />
@@ -90,18 +98,14 @@ export function ContributionCard({
             {change.isError && <Alert tone="danger">{errorMessage(change.error)}</Alert>}
             {contribution.data.contributing ? (
               <Button variant="secondary" loading={change.isPending} onClick={() => change.mutate(false)}>
-                Stop contributing
+                {t('contribution.stop')}
               </Button>
             ) : (
               <div className="space-y-3 rounded-xl border border-line bg-canvas/50 p-4">
-                <Checkbox
-                  label="I have read the above and I want my results to count."
-                  checked={agreed}
-                  onChange={(e) => setAgreed(e.target.checked)}
-                />
+                <Checkbox label={t('contribution.agree')} checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
                 <Button disabled={!agreed} loading={change.isPending} onClick={() => change.mutate(true)}>
                   <HeartHandshake className="h-4 w-4" aria-hidden="true" />
-                  Start contributing
+                  {t('contribution.start')}
                 </Button>
               </div>
             )}

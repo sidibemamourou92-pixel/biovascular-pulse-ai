@@ -1,14 +1,16 @@
 import { defineMessages } from '@/i18n/core'
 
-import { ar } from './ar'
-import { de } from './de'
 import { en } from './en'
-import { es } from './es'
-import { fr } from './fr'
-import { it } from './it'
-import { ja } from './ja'
-import { nl } from './nl'
-import { pt } from './pt'
-import { zh } from './zh'
 
-export const landingMessages = defineMessages(en, { fr, es, de, pt, it, nl, ar, zh, ja })
+// Only English ships with the page; other languages are separate chunks loaded when first used.
+export const landingMessages = defineMessages(en, {
+  fr: () => import('./fr').then((m) => m.fr),
+  es: () => import('./es').then((m) => m.es),
+  de: () => import('./de').then((m) => m.de),
+  pt: () => import('./pt').then((m) => m.pt),
+  it: () => import('./it').then((m) => m.it),
+  nl: () => import('./nl').then((m) => m.nl),
+  ar: () => import('./ar').then((m) => m.ar),
+  zh: () => import('./zh').then((m) => m.zh),
+  ja: () => import('./ja').then((m) => m.ja),
+})

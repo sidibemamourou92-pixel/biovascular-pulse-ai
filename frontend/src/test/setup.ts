@@ -7,7 +7,7 @@ import { setCurrentLocale } from '@/i18n/core'
 import { setAccessToken } from '@/lib/api'
 
 // The first render of a lazily loaded page also compiles its translation catalogue; give it time.
-configure({ asyncUtilTimeout: 5000 })
+configure({ asyncUtilTimeout: 30_000 })
 
 afterEach(() => {
   cleanup()
@@ -20,6 +20,8 @@ afterEach(() => {
     // ignore
   }
   setCurrentLocale('en')
+  document.documentElement.lang = 'en'
+  document.documentElement.dir = 'ltr'
 })
 
 // jsdom does not implement canvas rendering or media playback.

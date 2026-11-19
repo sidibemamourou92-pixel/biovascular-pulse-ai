@@ -18,29 +18,28 @@ import { DepartmentsPanel } from '@/features/organization/components/Departments
 import { MembersPanel } from '@/features/organization/components/MembersPanel'
 import { PlanPanel } from '@/features/organization/components/PlanPanel'
 import { StatisticsPanel } from '@/features/organization/components/StatisticsPanel'
+import { organizationMessages } from '@/features/organization/i18n'
+import { useT } from '@/i18n'
+import { sharedMessages } from '@/i18n/shared'
 import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { formatDate } from '@/lib/format'
 import type { Organization } from '@/types/api'
 
-const TYPE_LABEL: Record<Organization['type'], string> = {
-  ENTERPRISE: 'Enterprise',
-  RESEARCH: 'Research organization',
-  PROFESSIONAL_PRACTICE: 'Professional practice',
-}
-
 type Tab = 'overview' | 'members' | 'departments' | 'api' | 'plan'
 
-const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string }>; adminOnly: boolean }[] = [
-  { id: 'overview', label: 'Overview', icon: BarChart3, adminOnly: false },
-  { id: 'members', label: 'Members', icon: Users, adminOnly: true },
-  { id: 'departments', label: 'Departments', icon: Network, adminOnly: true },
-  { id: 'api', label: 'API access', icon: KeyRound, adminOnly: true },
-  { id: 'plan', label: 'Plan', icon: CreditCard, adminOnly: true },
+const TABS: { id: Tab; icon: ComponentType<{ className?: string }>; adminOnly: boolean }[] = [
+  { id: 'overview', icon: BarChart3, adminOnly: false },
+  { id: 'members', icon: Users, adminOnly: true },
+  { id: 'departments', icon: Network, adminOnly: true },
+  { id: 'api', icon: KeyRound, adminOnly: true },
+  { id: 'plan', icon: CreditCard, adminOnly: true },
 ]
 
 function LeaveButton({ org }: { org: Organization }) {
+  const t = useT(organizationMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const { reloadUser } = useAuth()
   const [open, setOpen] = useState(false)
@@ -55,14 +54,14 @@ function LeaveButton({ org }: { org: Organization }) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-        <LogOut className="h-4 w-4" aria-hidden="true" />
-        Leave
+        <LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
+        {t('page.leave')}
       </Button>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title={`Leave ${org.name}?`}
-        description="You lose access to this organization and your results stop counting toward its statistics. Your account and your measurement history are not affected."
+        title={t('page.leaveTitle', { org: org.name })}
+        description={t('page.leaveText')}
       >
         {leave.isError && (
           <Alert tone="danger" className="mb-4">
@@ -71,10 +70,10 @@ function LeaveButton({ org }: { org: Organization }) {
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setOpen(false)}>
-            Cancel
+            {ts('actions.cancel')}
           </Button>
           <Button variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
-            Leave organization
+            {t('page.leaveConfirm')}
           </Button>
         </div>
       </Dialog>
@@ -83,14 +82,15 @@ function LeaveButton({ org }: { org: Organization }) {
 }
 
 function OrganizationSummary({ org }: { org: Organization }) {
+  const t = useT(organizationMessages)
   return (
     <Card>
       <CardHeader
         title={org.name}
-        description={TYPE_LABEL[org.type]}
+        description={t(`page.types.${org.type}`)}
         actions={
           <>
-            <Badge tone="cyan">{org.my_role === 'ADMIN' ? 'Administrator' : 'Member'}</Badge>
+            <Badge tone="cyan">{t(`page.roles.${org.my_role === 'ADMIN' ? 'ADMIN' : 'MEMBER'}`)}</Badge>
             <LeaveButton org={org} />
           </>
         }
@@ -98,19 +98,19 @@ function OrganizationSummary({ org }: { org: Organization }) {
       <CardBody>
         <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-muted">Members</dt>
+            <dt className="text-muted">{t('page.members')}</dt>
             <dd className="mt-1 text-lg font-semibold">{org.member_count}</dd>
           </div>
           <div>
-            <dt className="text-muted">Departments</dt>
+            <dt className="text-muted">{t('page.departments')}</dt>
             <dd className="mt-1 text-lg font-semibold">{org.department_count}</dd>
           </div>
           <div>
-            <dt className="text-muted">Data region</dt>
+            <dt className="text-muted">{t('page.region')}</dt>
             <dd className="mt-1 text-lg font-semibold uppercase">{org.data_region}</dd>
           </div>
           <div>
-            <dt className="text-muted">Created</dt>
+            <dt className="text-muted">{t('page.created')}</dt>
             <dd className="mt-1 text-lg font-semibold">{formatDate(org.created_at)}</dd>
           </div>
         </dl>
@@ -120,35 +120,32 @@ function OrganizationSummary({ org }: { org: Organization }) {
 }
 
 function Workspace({ org, tab, onTab }: { org: Organization; tab: Tab; onTab: (t: Tab) => void }) {
+  const t = useT(organizationMessages)
   const tabsId = useId()
   const isAdmin = org.my_role === 'ADMIN'
-  const tabs = TABS.filter((t) => isAdmin || !t.adminOnly)
-  const current = tabs.some((t) => t.id === tab) ? tab : 'overview'
+  const tabs = TABS.filter((item) => isAdmin || !item.adminOnly)
+  const current = tabs.some((item) => item.id === tab) ? tab : 'overview'
   return (
     <div className="space-y-6">
       <OrganizationSummary org={org} />
       {tabs.length > 1 && (
-        <div
-          role="tablist"
-          aria-label="Organization sections"
-          className="flex gap-1 overflow-x-auto border-b border-line"
-        >
-          {tabs.map((t) => (
+        <div role="tablist" aria-label={t('page.sections')} className="flex gap-1 overflow-x-auto border-b border-line">
+          {tabs.map((item) => (
             <button
-              key={t.id}
-              id={`${tabsId}-${t.id}`}
+              key={item.id}
+              id={`${tabsId}-${item.id}`}
               type="button"
               role="tab"
-              aria-selected={current === t.id}
+              aria-selected={current === item.id}
               aria-controls={`${tabsId}-panel`}
-              onClick={() => onTab(t.id)}
+              onClick={() => onTab(item.id)}
               className={cn(
                 '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap',
-                current === t.id ? 'border-cyan text-ink' : 'border-transparent text-muted hover:text-ink',
+                current === item.id ? 'border-cyan text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
-              <t.icon className="h-4 w-4" aria-hidden="true" />
-              {t.label}
+              <item.icon className="h-4 w-4" aria-hidden="true" />
+              {t(`page.tabs.${item.id}`)}
             </button>
           ))}
         </div>
@@ -177,6 +174,7 @@ function Workspace({ org, tab, onTab }: { org: Organization; tab: Tab; onTab: (t
 }
 
 export function OrganizationPage() {
+  const t = useT(organizationMessages)
   const [params, setParams] = useSearchParams()
   const organizations = useQuery({
     queryKey: orgKeys.all,
@@ -199,13 +197,13 @@ export function OrganizationPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold sm:text-3xl">Organization</h1>
-          <p className="text-muted">Workspaces you belong to. Data is isolated per organization.</p>
+          <h1 className="font-display text-2xl font-semibold sm:text-3xl">{t('page.title')}</h1>
+          <p className="text-muted">{t('page.subtitle')}</p>
         </div>
         {orgs.length > 1 && selected && (
           <div className="w-full sm:w-72">
             <SelectField
-              label="Organization"
+              label={t('page.select')}
               value={selected.id}
               onChange={(e) => update({ org: e.target.value, tab: 'overview' })}
             >
@@ -224,19 +222,17 @@ export function OrganizationPage() {
       ) : organizations.isError ? (
         <Alert tone="danger">{errorMessage(organizations.error)}</Alert>
       ) : !selected ? (
-        <EmptyState icon={Building2} title="You are not a member of any organization">
-          An organization administrator can invite you by email.
+        <EmptyState icon={Building2} title={t('page.noneTitle')}>
+          {t('page.noneText')}
         </EmptyState>
       ) : (
-        <Workspace key={selected.id} org={selected} tab={tab} onTab={(t) => update({ tab: t })} />
+        <Workspace key={selected.id} org={selected} tab={tab} onTab={(next) => update({ tab: next })} />
       )}
 
-      <Alert tone="info" title="Privacy by design">
+      <Alert tone="info" title={t('page.privacyTitle')}>
         <span className="inline-flex gap-2">
           <ShieldOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          Organizations only ever see aggregated, anonymised statistics from members who chose to contribute, in groups
-          of at least five. Individual measurements are never visible to administrators, and nobody can see who
-          contributes. This is not a tool for monitoring or evaluating people.
+          {t('page.privacyText')}
         </span>
       </Alert>
     </div>

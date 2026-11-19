@@ -2,6 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { Alert } from '@/components/ui/Alert'
+import { useT } from '@/i18n'
+
+import { billingMessages } from '../i18n'
 
 /**
  * Shown after returning from the provider's checkout page. The plan changes only when the
@@ -18,6 +21,7 @@ export function CheckoutNotice({
   /** Queries to refresh until the provider has confirmed the payment. */
   queryKeys: readonly (readonly unknown[])[]
 }) {
+  const t = useT(billingMessages)
   const queryClient = useQueryClient()
   // Callers pass a new array each render; keep the latest without restarting the timer.
   const keyRef = useRef(queryKeys)
@@ -37,19 +41,18 @@ export function CheckoutNotice({
 
   if (outcome === 'success')
     return confirmed ? (
-      <Alert tone="success" title="Your plan is active">
-        Thank you. The payment was confirmed by the payment provider.
+      <Alert tone="success" title={t('checkout.activeTitle')}>
+        {t('checkout.activeText')}
       </Alert>
     ) : (
-      <Alert tone="info" title="Waiting for the payment provider">
-        Thank you. Your plan changes as soon as the payment provider confirms the payment, usually within a few seconds.
-        This page updates by itself.
+      <Alert tone="info" title={t('checkout.waitingTitle')}>
+        {t('checkout.waitingText')}
       </Alert>
     )
   if (outcome === 'cancelled')
     return (
-      <Alert tone="info" title="Checkout cancelled">
-        Nothing was charged and your plan is unchanged.
+      <Alert tone="info" title={t('checkout.cancelledTitle')}>
+        {t('checkout.cancelledText')}
       </Alert>
     )
   return null

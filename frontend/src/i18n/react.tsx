@@ -1,4 +1,14 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 
 import { api } from '@/lib/api'
 import { useOptionalAuth } from '@/lib/auth'
@@ -6,13 +16,18 @@ import type { User } from '@/types/api'
 
 import {
   DEFAULT_LOCALE,
+  getCatalogueVersion,
   getLocale,
   intlLocale,
+  isLoaded,
   isLocale,
   isRtl,
+  loadMessages,
   matchLocale,
   messagesFor,
+  preloadLocale,
   setCurrentLocale,
+  subscribeCatalogues,
   translate,
   type Locale,
   type Localized,
@@ -33,7 +48,8 @@ function storedLocale(): Locale | null {
   }
 }
 
-function initialLocale(): Locale {
+/** The language to start with before any account is known: saved choice, then browser languages. */
+export function detectInitialLocale(): Locale {
   if (typeof navigator === 'undefined') return DEFAULT_LOCALE
   return storedLocale() ?? matchLocale(navigator.languages ?? [navigator.language]) ?? DEFAULT_LOCALE
 }
@@ -54,7 +70,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const user = auth?.user ?? null
   const setUser = auth?.setUser
   const accountLocale = user?.locale
-  const [locale, setLocaleState] = useState<Locale>(() => (isLocale(accountLocale) ? accountLocale : initialLocale()))
+  const [locale, setLocaleState] = useState<Locale>(() => (isLocale(accountLocale) ? accountLocale : detectInitialLocale()))
 
   // Adopt the account language when a user signs in or updates it from Settings
   // (adjusting state during render, so the page never paints in the previous language).
@@ -80,7 +96,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const setLocale = useCallback(
     (next: Locale) => {
-      setLocaleState(next)
+      // Switch once the pages already loaded have their translations, so nothing flickers back to English.
+      void preloadLocale(next).then(() => setLocaleState(next))
       if (user && user.locale !== next && setUser) {
         api
           .patch<User>('/users/me', { locale: next })
@@ -101,15 +118,32 @@ export function useLocale(): I18nContextValue {
   return useContext(I18nContext) ?? { locale: getLocale(), setLocale: setCurrentLocale }
 }
 
+/** Re-render when a namespace's translation for locale finishes loading (English is shown meanwhile). */
+function useCatalogue<T>(messages: Messages<T>, locale: Locale): number {
+  const version = useSyncExternalStore(subscribeCatalogues, getCatalogueVersion, getCatalogueVersion)
+  const ready = isLoaded(messages, locale)
+  useEffect(() => {
+    if (!ready) void loadMessages(messages, locale)
+  }, [messages, locale, ready])
+  return version
+}
+
 /** Translator for one message namespace, re-rendering when the language changes. */
 export function useT<T>(messages: Messages<T>): Translator<T> {
   const { locale } = useLocale()
-  return useCallback((key: MessageKey<T>, vars?: Vars) => translate(messages, key, vars, locale), [messages, locale])
+  const version = useCatalogue(messages, locale)
+  return useCallback(
+    (key: MessageKey<T>, vars?: Vars) => translate(messages, key, vars, locale),
+    // The catalogue version changes when a translation arrives, so components re-render with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [messages, locale, version],
+  )
 }
 
 /** The whole message tree for the current language (for lists such as FAQ entries). */
 export function useMessages<T>(messages: Messages<T>): Localized<T> {
   const { locale } = useLocale()
+  useCatalogue(messages, locale)
   return messagesFor(messages, locale)
 }
 

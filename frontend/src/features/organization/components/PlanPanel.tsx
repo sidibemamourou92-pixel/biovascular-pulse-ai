@@ -13,12 +13,17 @@ import { billingKeys, goTo, listPlans, openPortal, organizationBilling } from '@
 import { CheckoutNotice } from '@/features/billing/components/CheckoutNotice'
 import { PaymentHistory } from '@/features/billing/components/PaymentHistory'
 import { PlanChooser } from '@/features/billing/components/PlanChooser'
+import { billingMessages } from '@/features/billing/i18n'
+import { Trans, useT } from '@/i18n'
+import { localizedPlan } from '@/i18n/plans'
 import { errorMessage } from '@/lib/api'
-
-import { orgKeys } from '../api'
 import { formatDate } from '@/lib/format'
 
+import { orgKeys } from '../api'
+import { organizationMessages } from '../i18n'
+
 function Feature({ on, children }: { on: boolean; children: string }) {
+  const t = useT(organizationMessages)
   return (
     <li className="flex items-center gap-2 text-sm">
       {on ? (
@@ -28,7 +33,7 @@ function Feature({ on, children }: { on: boolean; children: string }) {
       )}
       <span className={on ? 'text-ink' : 'text-muted'}>
         {children}
-        <span className="sr-only">{on ? ': included' : ': not included'}</span>
+        <span className="sr-only">{on ? t('plan.included') : t('plan.notIncluded')}</span>
       </span>
     </li>
   )
@@ -36,6 +41,8 @@ function Feature({ on, children }: { on: boolean; children: string }) {
 
 /** The organisation's plan: seats, features, buying per-seat plans, billing page and payments (admins). */
 export function PlanPanel({ organizationId }: { organizationId: string }) {
+  const t = useT(organizationMessages)
+  const tb = useT(billingMessages)
   const [params] = useSearchParams()
   const status = useQuery({
     queryKey: billingKeys.organization(organizationId),
@@ -55,6 +62,11 @@ export function PlanPanel({ organizationId }: { organizationId: string }) {
   const maxSeats = Math.min(...offered.map((p) => Number(p.limits.max_seats ?? 10000)), 10000)
   const seats = seatsInput === null ? minSeats : seatsInput.trim() === '' ? NaN : Number(seatsInput)
   const seatsValid = Number.isInteger(seats) && seats >= minSeats && seats <= maxSeats
+  const contactLink = (chunk: string) => (
+    <Link to="/?topic=SALES#contact" className="text-cyan hover:underline">
+      {chunk}
+    </Link>
+  )
 
   return (
     <div className="space-y-6">
@@ -65,42 +77,46 @@ export function PlanPanel({ organizationId }: { organizationId: string }) {
       />
       <Card>
         <CardHeader
-          title={`${plan.name} plan`}
+          title={t('plan.title', { plan: localizedPlan(plan).name })}
           description={
-            sub.managed_by === 'manual'
-              ? 'Contract plan, managed by BioVascular Pulse AI.'
-              : sub.managed_by === 'provider'
-                ? 'Paid online; managed on the payment provider’s billing page.'
-                : 'Free plan.'
+            sub.managed_by === 'manual' ? t('plan.manual') : sub.managed_by === 'provider' ? t('plan.provider') : t('plan.free')
           }
           actions={
             <Badge tone={sub.status === 'ACTIVE' || sub.status === 'TRIALING' ? 'green' : 'warning'}>
-              {sub.status.replace('_', ' ').toLowerCase()}
+              {tb(`subscription.status.${sub.status}`)}
             </Badge>
           }
         />
         <CardBody className="space-y-5">
           <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-muted">Seats in use</dt>
+              <dt className="text-muted">{t('plan.seatsUsed')}</dt>
               <dd className="mt-1 text-lg font-semibold tabular-nums">
                 {seats_used}
                 {seat_limit !== null && <span className="text-muted"> / {seat_limit}</span>}
               </dd>
             </div>
             <div>
-              <dt className="text-muted">Pending invitations</dt>
+              <dt className="text-muted">{t('plan.pending')}</dt>
               <dd className="mt-1 text-lg font-semibold tabular-nums">{pending_invitations}</dd>
             </div>
             <div>
-              <dt className="text-muted">Billing</dt>
+              <dt className="text-muted">{t('plan.billing')}</dt>
               <dd className="mt-1 text-lg font-semibold">
-                {sub.billing_interval === 'MONTH' ? 'Monthly' : sub.billing_interval === 'YEAR' ? 'Yearly' : '—'}
+                {sub.billing_interval === 'MONTH'
+                  ? t('plan.monthly')
+                  : sub.billing_interval === 'YEAR'
+                    ? t('plan.yearly')
+                    : '—'}
               </dd>
             </div>
             <div>
               <dt className="text-muted">
-                {sub.cancel_at_period_end ? 'Ends' : sub.managed_by === 'manual' ? 'Contract until' : 'Renews'}
+                {sub.cancel_at_period_end
+                  ? t('plan.ends')
+                  : sub.managed_by === 'manual'
+                    ? t('plan.contractUntil')
+                    : t('plan.renews')}
               </dt>
               <dd className="mt-1 text-lg font-semibold">
                 {sub.current_period_end ? formatDate(sub.current_period_end) : '—'}
@@ -108,28 +124,26 @@ export function PlanPanel({ organizationId }: { organizationId: string }) {
             </div>
           </dl>
           <ul className="grid gap-1.5 sm:grid-cols-2">
-            <Feature on={status.data.api_access}>API access to the anonymised statistics</Feature>
-            <Feature on={status.data.pdf_reports}>Branded PDF reports</Feature>
+            <Feature on={status.data.api_access}>{t('plan.apiAccess')}</Feature>
+            <Feature on={status.data.pdf_reports}>{t('plan.pdfReports')}</Feature>
           </ul>
           {seat_limit !== null && seats_used + pending_invitations >= seat_limit && (
-            <Alert tone="warning" title="All seats are taken">
-              New invitations need a free seat. Members are never removed when seats run out.
+            <Alert tone="warning" title={t('plan.seatsFullTitle')}>
+              {t('plan.seatsFullText')}
             </Alert>
           )}
           {sub.status === 'PAST_DUE' && (
-            <Alert tone="warning" title="Payment overdue">
-              The last payment did not go through. Update the payment method on the billing page to keep the plan.
+            <Alert tone="warning" title={t('plan.pastDueTitle')}>
+              {t('plan.pastDueText')}
             </Alert>
           )}
           {sub.can_manage_billing && (
             <div className="space-y-2">
               <Button variant="secondary" loading={portal.isPending} onClick={() => portal.mutate()}>
                 <CreditCard className="h-4 w-4" aria-hidden="true" />
-                Manage billing
+                {t('plan.manage')}
               </Button>
-              <p className="text-xs text-muted">
-                Change the number of seats, update the payment method, download invoices or cancel.
-              </p>
+              <p className="text-xs text-muted">{t('plan.manageHint')}</p>
               {portal.isError && <Alert tone="danger">{errorMessage(portal.error)}</Alert>}
             </div>
           )}
@@ -138,34 +152,27 @@ export function PlanPanel({ organizationId }: { organizationId: string }) {
 
       {sub.managed_by === 'free' && (
         <Card>
-          <CardHeader
-            title="Upgrade"
-            description="Per-seat plans include API access and branded PDF reports. Every member and pending invitation needs a seat."
-          />
+          <CardHeader title={t('plan.upgrade')} description={t('plan.upgradeText')} />
           <CardBody className="space-y-5">
             {!sub.billing_enabled ? (
-              <Alert tone="info" title="Online payments are not enabled">
-                Plans cannot be bought online on this server yet.{' '}
-                <Link to="/?topic=SALES#contact" className="text-cyan hover:underline">
-                  Contact us
-                </Link>{' '}
-                for an organisation plan.
+              <Alert tone="info" title={t('plan.offlineTitle')}>
+                <Trans text={t('plan.offlineText')} tags={{ link: contactLink }} />
               </Alert>
             ) : offered.length === 0 ? (
-              <p className="text-sm text-muted">No organisation plan can be bought online at the moment.</p>
+              <p className="text-sm text-muted">{t('plan.noOffer')}</p>
             ) : (
               <>
                 <div className="max-w-xs">
                   <TextField
-                    label="Seats"
+                    label={t('plan.seats')}
                     type="number"
                     inputMode="numeric"
                     min={minSeats}
                     max={maxSeats}
                     value={seatsInput ?? String(minSeats)}
                     onChange={(e) => setSeatsInput(e.target.value)}
-                    hint={`At least ${minSeats} (members and pending invitations need one each).`}
-                    error={seatsValid ? undefined : `Choose between ${minSeats} and ${maxSeats} seats.`}
+                    hint={t('plan.seatsHint', { min: minSeats })}
+                    error={seatsValid ? undefined : t('plan.seatsError', { min: minSeats, max: maxSeats })}
                   />
                 </div>
                 {seatsValid && (
@@ -174,18 +181,14 @@ export function PlanPanel({ organizationId }: { organizationId: string }) {
               </>
             )}
             <p className="text-xs text-muted">
-              More than 500 people, invoicing or a data processing agreement?{' '}
-              <Link to="/?topic=SALES#contact" className="text-cyan hover:underline">
-                Ask for an Enterprise quote
-              </Link>
-              .
+              <Trans text={t('plan.enterprise')} tags={{ link: contactLink }} />
             </p>
           </CardBody>
         </Card>
       )}
 
       <Card>
-        <CardHeader title="Payments" description="Payments for this organization's plan." />
+        <CardHeader title={t('plan.payments')} description={t('plan.paymentsDescription')} />
         <CardBody>
           <PaymentHistory organizationId={organizationId} />
         </CardBody>

@@ -98,20 +98,75 @@ export type MessageKey<T, P extends string = ''> = {
         : MessageKey<T[K], `${P}${K}.`>
 }[keyof T & string]
 
+/** A translation given inline, or loaded on demand (code-split) the first time its language is used. */
+export type Translation<T> = Localized<T> | (() => Promise<Localized<T>>)
+
 export interface Messages<T> {
   readonly en: T
-  readonly translations: Record<OtherLocale, Localized<T>>
+  readonly translations: Record<OtherLocale, Translation<T>>
+  /** Translations already available, by locale. */
+  readonly loaded: Partial<Record<OtherLocale, Localized<T>>>
+  readonly pending: Partial<Record<OtherLocale, Promise<void>>>
 }
+
+// Every namespace registers itself, so a language can be preloaded before the interface switches to it.
+const registry: Messages<unknown>[] = []
+let catalogueVersion = 0
+const catalogueListeners = new Set<() => void>()
 
 export function defineMessages<T extends object>(
   en: T,
-  translations: Record<OtherLocale, Localized<NoInfer<T>>>,
+  translations: Record<OtherLocale, Translation<NoInfer<T>>>,
 ): Messages<T> {
-  return { en, translations }
+  const loaded: Partial<Record<OtherLocale, Localized<T>>> = {}
+  for (const [locale, value] of Object.entries(translations) as [OtherLocale, Translation<T>][]) {
+    if (typeof value !== 'function') loaded[locale] = value
+  }
+  const messages: Messages<T> = { en, translations, loaded, pending: {} }
+  registry.push(messages as Messages<unknown>)
+  return messages
+}
+
+/** True once `locale` can be rendered from this namespace without falling back to English. */
+export function isLoaded<T>(messages: Messages<T>, locale: Locale): boolean {
+  return locale === 'en' || messages.loaded[locale] !== undefined
+}
+
+export function loadMessages<T>(messages: Messages<T>, locale: Locale): Promise<void> {
+  if (locale === 'en' || messages.loaded[locale]) return Promise.resolve()
+  const translation = messages.translations[locale]
+  if (typeof translation !== 'function') return Promise.resolve()
+  messages.pending[locale] ??= translation().then(
+    (tree) => {
+      messages.loaded[locale] = tree
+      catalogueVersion += 1
+      catalogueListeners.forEach((fn) => fn())
+    },
+    () => {
+      // A failed chunk load keeps English; the next render will try again.
+      delete messages.pending[locale]
+    },
+  )
+  return messages.pending[locale]
+}
+
+/** Load `locale` for every namespace imported so far (used before switching language). */
+export function preloadLocale(locale: Locale): Promise<void> {
+  return Promise.all(registry.map((messages) => loadMessages(messages, locale))).then(() => undefined)
+}
+
+export function subscribeCatalogues(listener: () => void): () => void {
+  catalogueListeners.add(listener)
+  return () => catalogueListeners.delete(listener)
+}
+
+export function getCatalogueVersion(): number {
+  return catalogueVersion
 }
 
 export function messagesFor<T>(messages: Messages<T>, locale: Locale = currentLocale): Localized<T> {
-  return locale === 'en' ? (messages.en as Localized<T>) : messages.translations[locale]
+  if (locale === 'en') return messages.en as Localized<T>
+  return messages.loaded[locale] ?? (messages.en as Localized<T>)
 }
 
 export type Vars = Record<string, string | number>

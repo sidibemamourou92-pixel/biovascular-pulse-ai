@@ -8,9 +8,12 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
 import { TextField } from '@/components/ui/Field'
 import { PageLoader } from '@/components/ui/Spinner'
+import { useT } from '@/i18n'
+import { sharedMessages } from '@/i18n/shared'
 import { errorMessage } from '@/lib/api'
 
 import { createDepartment, deleteDepartment, listDepartments, orgKeys, renameDepartment, type Department } from '../api'
+import { organizationMessages } from '../i18n'
 
 function DepartmentRow({
   department,
@@ -21,6 +24,8 @@ function DepartmentRow({
   organizationId: string
   onDelete: (d: Department) => void
 }) {
+  const t = useT(organizationMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(department.name)
@@ -42,7 +47,7 @@ function DepartmentRow({
         <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1">
             <TextField
-              label={`New name for ${department.name}`}
+              label={t('departments.newName', { name: department.name })}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={200}
@@ -52,7 +57,7 @@ function DepartmentRow({
           </div>
           <Button type="submit" size="sm" loading={rename.isPending} disabled={!name.trim()}>
             <Check className="h-4 w-4" aria-hidden="true" />
-            Save
+            {ts('actions.save')}
           </Button>
           <Button
             variant="ghost"
@@ -64,30 +69,33 @@ function DepartmentRow({
             }}
           >
             <X className="h-4 w-4" aria-hidden="true" />
-            Cancel
+            {ts('actions.cancel')}
           </Button>
         </form>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>
             <span className="font-medium">{department.name}</span>
-            <span className="block text-xs text-muted">
-              {department.member_count} member{department.member_count === 1 ? '' : 's'}
-            </span>
+            <span className="block text-xs text-muted">{t('departments.members', { count: department.member_count })}</span>
           </span>
           <span className="flex gap-1">
-            <Button variant="ghost" size="sm" onClick={() => setEditing(true)} aria-label={`Rename ${department.name}`}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditing(true)}
+              aria-label={t('departments.renameLabel', { name: department.name })}
+            >
               <Pencil className="h-4 w-4" aria-hidden="true" />
-              Rename
+              {t('departments.rename')}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => onDelete(department)}
-              aria-label={`Delete ${department.name}`}
+              aria-label={t('departments.deleteLabel', { name: department.name })}
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Delete
+              {ts('actions.delete')}
             </Button>
           </span>
         </div>
@@ -97,6 +105,8 @@ function DepartmentRow({
 }
 
 export function DepartmentsPanel({ organizationId }: { organizationId: string }) {
+  const t = useT(organizationMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [deleting, setDeleting] = useState<Department | null>(null)
@@ -130,15 +140,12 @@ export function DepartmentsPanel({ organizationId }: { organizationId: string })
 
   return (
     <Card>
-      <CardHeader
-        title="Departments"
-        description="Departments group the anonymised statistics. A department's figures are shown only when at least five of its members contribute."
-      />
+      <CardHeader title={t('departments.title')} description={t('departments.description')} />
       <CardBody className="space-y-4">
         <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1">
             <TextField
-              label="New department"
+              label={t('departments.new')}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={200}
@@ -147,7 +154,7 @@ export function DepartmentsPanel({ organizationId }: { organizationId: string })
           </div>
           <Button type="submit" loading={create.isPending} disabled={!name.trim()}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Add
+            {t('departments.add')}
           </Button>
         </form>
         {departments.isPending ? (
@@ -155,7 +162,7 @@ export function DepartmentsPanel({ organizationId }: { organizationId: string })
         ) : departments.isError ? (
           <Alert tone="danger">{errorMessage(departments.error)}</Alert>
         ) : departments.data.length === 0 ? (
-          <p className="text-sm text-muted">No departments yet.</p>
+          <p className="text-sm text-muted">{t('departments.none')}</p>
         ) : (
           <ul className="divide-y divide-line rounded-xl border border-line">
             {departments.data.map((d) => (
@@ -166,8 +173,8 @@ export function DepartmentsPanel({ organizationId }: { organizationId: string })
         <Dialog
           open={deleting !== null}
           onClose={() => setDeleting(null)}
-          title={`Delete ${deleting?.name ?? 'department'}?`}
-          description="Its members stay in the organization without a department. Statistics are no longer grouped under it."
+          title={t('departments.deleteTitle', { name: deleting?.name ?? '' })}
+          description={t('departments.deleteText')}
         >
           {remove.isError && (
             <Alert tone="danger" className="mb-4">
@@ -176,10 +183,10 @@ export function DepartmentsPanel({ organizationId }: { organizationId: string })
           )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDeleting(null)}>
-              Cancel
+              {ts('actions.cancel')}
             </Button>
             <Button variant="danger" loading={remove.isPending} onClick={() => deleting && remove.mutate(deleting.id)}>
-              Delete department
+              {t('departments.deleteConfirm')}
             </Button>
           </div>
         </Dialog>

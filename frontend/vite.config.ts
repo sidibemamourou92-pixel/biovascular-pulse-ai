@@ -28,6 +28,6 @@ export default defineConfig({
     css: false,
     restoreMocks: true,
     // Lazily loaded pages compile their translation catalogues on first render.
-    testTimeout: 15_000,
+    testTimeout: 60_000,
   },
 })

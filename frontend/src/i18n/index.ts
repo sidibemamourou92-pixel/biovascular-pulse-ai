@@ -1,2 +1,2 @@
 export * from './core'
-export { I18nProvider, Trans, useLocale, useMessages, useT } from './react'
+export { detectInitialLocale, I18nProvider, Trans, useLocale, useMessages, useT } from './react'

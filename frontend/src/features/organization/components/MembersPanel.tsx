@@ -8,6 +8,8 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
 import { Checkbox, SelectField, TextField } from '@/components/ui/Field'
 import { PageLoader } from '@/components/ui/Spinner'
+import { useT } from '@/i18n'
+import { sharedMessages } from '@/i18n/shared'
 import { errorMessage } from '@/lib/api'
 import { useOptionalUser } from '@/lib/auth'
 import { formatDate, formatDateTime } from '@/lib/format'
@@ -25,12 +27,13 @@ import {
   type Department,
   type OrgInvitationCreated,
 } from '../api'
+import { organizationMessages } from '../i18n'
 import { ShownOnce } from './ShownOnce'
 
-const ROLE_LABEL: Record<OrgMemberRole, string> = { ADMIN: 'Administrator', MEMBER: 'Member' }
 const NO_DEPARTMENT = ''
 
 function InviteForm({ organizationId, departments }: { organizationId: string; departments: Department[] }) {
+  const t = useT(organizationMessages)
   const queryClient = useQueryClient()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<OrgMemberRole>('MEMBER')
@@ -59,19 +62,19 @@ function InviteForm({ organizationId, departments }: { organizationId: string; d
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div className="grid gap-4 sm:grid-cols-3">
         <TextField
-          label="Email address"
+          label={t('members.email')}
           type="email"
           autoComplete="off"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
         />
-        <SelectField label="Role" value={role} onChange={(e) => setRole(e.target.value as OrgMemberRole)}>
-          <option value="MEMBER">Member</option>
-          <option value="ADMIN">Administrator</option>
+        <SelectField label={t('members.role')} value={role} onChange={(e) => setRole(e.target.value as OrgMemberRole)}>
+          <option value="MEMBER">{t('page.roles.MEMBER')}</option>
+          <option value="ADMIN">{t('page.roles.ADMIN')}</option>
         </SelectField>
-        <SelectField label="Department" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-          <option value={NO_DEPARTMENT}>None</option>
+        <SelectField label={t('members.department')} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+          <option value={NO_DEPARTMENT}>{t('members.none')}</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -79,25 +82,19 @@ function InviteForm({ organizationId, departments }: { organizationId: string; d
           ))}
         </SelectField>
       </div>
-      <Checkbox
-        label="Also send the link by email"
-        checked={sendEmail}
-        onChange={(e) => setSendEmail(e.target.checked)}
-      />
+      <Checkbox label={t('members.sendEmail')} checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} />
       {invite.isError && <Alert tone="danger">{errorMessage(invite.error)}</Alert>}
       <Button type="submit" loading={invite.isPending} disabled={!email.trim()}>
         <UserPlus className="h-4 w-4" aria-hidden="true" />
-        Create invitation
+        {t('members.create')}
       </Button>
       {created && (
-        <ShownOnce label={`Invitation link for ${created.email}`} value={created.url}>
-          The person signs in — or creates an account — with this email address, verifies it, and accepts. The link
-          works until {formatDateTime(created.expires_at)} and is shown only now; inviting the same address again
-          replaces it.
+        <ShownOnce label={t('members.linkFor', { email: created.email })} value={created.url}>
+          {t('members.linkHelp', { date: formatDateTime(created.expires_at) })}
           {created.emailed && (
             <span className="mt-1 flex items-center gap-1.5">
               <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-              Also sent by email.
+              {t('members.emailed')}
             </span>
           )}
         </ShownOnce>
@@ -107,6 +104,7 @@ function InviteForm({ organizationId, departments }: { organizationId: string; d
 }
 
 function PendingInvitations({ organizationId }: { organizationId: string }) {
+  const t = useT(organizationMessages)
   const queryClient = useQueryClient()
   const invitations = useQuery({
     queryKey: orgKeys.invitations(organizationId),
@@ -118,7 +116,7 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
   })
   if (invitations.isPending) return <PageLoader />
   if (invitations.isError) return <Alert tone="danger">{errorMessage(invitations.error)}</Alert>
-  if (invitations.data.length === 0) return <p className="text-sm text-muted">No pending invitations.</p>
+  if (invitations.data.length === 0) return <p className="text-sm text-muted">{t('members.noPending')}</p>
   return (
     <ul className="divide-y divide-line rounded-xl border border-line">
       {invitations.data.map((i) => (
@@ -126,8 +124,8 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
           <span className="min-w-0">
             <span className="font-medium break-all">{i.email}</span>
             <span className="block text-xs text-muted">
-              {ROLE_LABEL[i.role]}
-              {i.department && ` · ${i.department}`} · expires {formatDateTime(i.expires_at)}
+              {t(`page.roles.${i.role}`)}
+              {i.department && ` · ${i.department}`} · {t('members.expires', { date: formatDateTime(i.expires_at) })}
             </span>
           </span>
           <Button
@@ -135,10 +133,10 @@ function PendingInvitations({ organizationId }: { organizationId: string }) {
             size="sm"
             loading={revoke.isPending && revoke.variables === i.id}
             onClick={() => revoke.mutate(i.id)}
-            aria-label={`Revoke the invitation for ${i.email}`}
+            aria-label={t('members.revokeFor', { email: i.email })}
           >
             <X className="h-4 w-4" aria-hidden="true" />
-            Revoke
+            {t('members.revoke')}
           </Button>
         </li>
       ))}
@@ -159,6 +157,7 @@ function MemberRow({
   onRemove: (m: OrganizationMember) => void
   isSelf: boolean
 }) {
+  const t = useT(organizationMessages)
   const queryClient = useQueryClient()
   const update = useMutation({
     mutationFn: (body: Parameters<typeof updateMember>[2]) => updateMember(organizationId, member.id, body),
@@ -173,12 +172,12 @@ function MemberRow({
       <td className="px-3 py-3">
         <p className="font-medium">{member.full_name}</p>
         <p className="text-xs break-all text-muted">{member.email}</p>
-        <p className="mt-0.5 text-xs text-muted">Joined {formatDate(member.joined_at)}</p>
+        <p className="mt-0.5 text-xs text-muted">{t('members.joined', { date: formatDate(member.joined_at) })}</p>
         {update.isError && <p className="mt-1 text-xs text-danger">{errorMessage(update.error)}</p>}
       </td>
       <td className="px-3 py-3">
         <label className="sr-only" htmlFor={`role-${member.id}`}>
-          Role of {member.full_name}
+          {t('members.roleOf', { name: member.full_name })}
         </label>
         <select
           id={`role-${member.id}`}
@@ -187,13 +186,13 @@ function MemberRow({
           onChange={(e) => update.mutate({ role: e.target.value as OrgMemberRole })}
           className="h-9 rounded-lg border border-line bg-canvas px-2 text-sm"
         >
-          <option value="MEMBER">Member</option>
-          <option value="ADMIN">Administrator</option>
+          <option value="MEMBER">{t('page.roles.MEMBER')}</option>
+          <option value="ADMIN">{t('page.roles.ADMIN')}</option>
         </select>
       </td>
       <td className="hidden px-3 py-3 sm:table-cell">
         <label className="sr-only" htmlFor={`dept-${member.id}`}>
-          Department of {member.full_name}
+          {t('members.departmentOf', { name: member.full_name })}
         </label>
         <select
           id={`dept-${member.id}`}
@@ -204,7 +203,7 @@ function MemberRow({
           }
           className="h-9 max-w-44 rounded-lg border border-line bg-canvas px-2 text-sm"
         >
-          <option value={NO_DEPARTMENT}>None</option>
+          <option value={NO_DEPARTMENT}>{t('members.none')}</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -212,13 +211,18 @@ function MemberRow({
           ))}
         </select>
       </td>
-      <td className="px-3 py-3 text-right">
+      <td className="px-3 py-3 text-end">
         {isSelf ? (
-          <span className="text-xs text-muted">You</span>
+          <span className="text-xs text-muted">{t('members.you')}</span>
         ) : (
-          <Button variant="ghost" size="sm" onClick={() => onRemove(member)} aria-label={`Remove ${member.full_name}`}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onRemove(member)}
+            aria-label={t('members.removeLabel', { name: member.full_name })}
+          >
             <UserMinus className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden md:inline">Remove</span>
+            <span className="hidden md:inline">{t('members.remove')}</span>
           </Button>
         )}
       </td>
@@ -227,6 +231,8 @@ function MemberRow({
 }
 
 export function MembersPanel({ organizationId }: { organizationId: string }) {
+  const t = useT(organizationMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const me = useOptionalUser()
   const [removing, setRemoving] = useState<OrganizationMember | null>(null)
@@ -248,27 +254,21 @@ export function MembersPanel({ organizationId }: { organizationId: string }) {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader
-          title="Invite people"
-          description="Invitations are tied to an email address. Joining does not share anyone's measurements: each member decides separately whether to contribute to the anonymised statistics."
-        />
+        <CardHeader title={t('members.inviteTitle')} description={t('members.inviteDescription')} />
         <CardBody>
           <InviteForm organizationId={organizationId} departments={departmentList} />
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader title="Pending invitations" />
+        <CardHeader title={t('members.pendingTitle')} />
         <CardBody>
           <PendingInvitations organizationId={organizationId} />
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader
-          title="Members"
-          description="Administrators manage membership, departments and API keys. Nobody — administrators included — can see members' results or whether they contribute."
-        />
+        <CardHeader title={t('members.title')} description={t('members.description')} />
         <CardBody>
           {members.isPending ? (
             <PageLoader />
@@ -276,21 +276,21 @@ export function MembersPanel({ organizationId }: { organizationId: string }) {
             <Alert tone="danger">{errorMessage(members.error)}</Alert>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">
-              <table className="w-full text-left text-sm">
-                <caption className="sr-only">Organization members</caption>
+              <table className="w-full text-start text-sm">
+                <caption className="sr-only">{t('members.caption')}</caption>
                 <thead className="bg-raised text-xs text-muted">
                   <tr>
-                    <th scope="col" className="px-3 py-2.5 font-medium">
-                      Member
+                    <th scope="col" className="px-3 py-2.5 text-start font-medium">
+                      {t('members.member')}
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-medium">
-                      Role
+                    <th scope="col" className="px-3 py-2.5 text-start font-medium">
+                      {t('members.role')}
                     </th>
-                    <th scope="col" className="hidden px-3 py-2.5 font-medium sm:table-cell">
-                      Department
+                    <th scope="col" className="hidden px-3 py-2.5 text-start font-medium sm:table-cell">
+                      {t('members.department')}
                     </th>
                     <th scope="col" className="px-3 py-2.5">
-                      <span className="sr-only">Actions</span>
+                      <span className="sr-only">{t('members.actions')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -309,20 +309,15 @@ export function MembersPanel({ organizationId }: { organizationId: string }) {
               </table>
             </div>
           )}
-          {members.data && (
-            <p className="mt-3 text-xs text-muted">
-              {members.data.length} member{members.data.length === 1 ? '' : 's'}. An organization always keeps at least
-              one administrator.
-            </p>
-          )}
+          {members.data && <p className="mt-3 text-xs text-muted">{t('members.count', { count: members.data.length })}</p>}
         </CardBody>
       </Card>
 
       <Dialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
-        title={`Remove ${removing?.full_name ?? 'member'}?`}
-        description="They lose access to this organization, and their results stop counting toward its statistics. Their own account and measurement history are not affected."
+        title={t('members.removeTitle', { name: removing?.full_name ?? '' })}
+        description={t('members.removeText')}
       >
         {remove.isError && (
           <Alert tone="danger" className="mb-4">
@@ -331,10 +326,10 @@ export function MembersPanel({ organizationId }: { organizationId: string }) {
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setRemoving(null)}>
-            Cancel
+            {ts('actions.cancel')}
           </Button>
           <Button variant="danger" loading={remove.isPending} onClick={() => removing && remove.mutate(removing.id)}>
-            Remove member
+            {t('members.removeConfirm')}
           </Button>
         </div>
       </Dialog>

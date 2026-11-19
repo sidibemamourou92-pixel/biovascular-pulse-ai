@@ -11,6 +11,10 @@ import { Dialog } from '@/components/ui/Dialog'
 import { PasswordField, SelectField, TextField } from '@/components/ui/Field'
 import { PasswordChecklist } from '@/components/ui/PasswordChecklist'
 import { PageLoader } from '@/components/ui/Spinner'
+import { billingMessages } from '@/features/billing/i18n'
+import { LOCALES, Trans, useT } from '@/i18n'
+import { localizedPlan } from '@/i18n/plans'
+import { sharedMessages } from '@/i18n/shared'
 import { ApiError, api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
@@ -30,25 +34,12 @@ import { PlanChooser } from '@/features/billing/components/PlanChooser'
 import type { MessageResponse, Plan, SessionInfo, User } from '@/types/api'
 
 const TABS = [
-  { id: 'profile', label: 'Profile', icon: UserRound },
-  { id: 'security', label: 'Security', icon: Lock },
-  { id: 'privacy', label: 'Privacy & data', icon: ShieldCheck },
-  { id: 'subscription', label: 'Subscription', icon: CreditCard },
+  { id: 'profile', icon: UserRound },
+  { id: 'security', icon: Lock },
+  { id: 'privacy', icon: ShieldCheck },
+  { id: 'subscription', icon: CreditCard },
 ] as const
 type TabId = (typeof TABS)[number]['id']
-
-const LOCALES = [
-  { value: 'en', label: 'English' },
-  { value: 'fr', label: 'Français' },
-  { value: 'es', label: 'Español' },
-  { value: 'de', label: 'Deutsch' },
-  { value: 'pt', label: 'Português' },
-  { value: 'it', label: 'Italiano' },
-  { value: 'nl', label: 'Nederlands' },
-  { value: 'ar', label: 'العربية' },
-  { value: 'zh', label: '中文' },
-  { value: 'ja', label: '日本語' },
-]
 
 function timezones(): string[] {
   try {
@@ -62,6 +53,8 @@ function timezones(): string[] {
 
 function ProfileTab({ user }: { user: User }) {
   const { setUser } = useAuth()
+  const t = useT(billingMessages)
+  const ts = useT(sharedMessages)
   const zones = useMemo(() => {
     const list = timezones()
     return list.includes(user.timezone) ? list : [user.timezone, ...list]
@@ -77,7 +70,7 @@ function ProfileTab({ user }: { user: User }) {
 
   return (
     <Card>
-      <CardHeader title="Profile" description="How you appear in the platform and how dates are grouped." />
+      <CardHeader title={t('profile.title')} description={t('profile.description')} />
       <CardBody>
         <form
           className="max-w-xl space-y-5"
@@ -86,35 +79,40 @@ function ProfileTab({ user }: { user: User }) {
             save.mutate()
           }}
         >
-          {save.isSuccess && <Alert tone="success">Profile saved.</Alert>}
+          {save.isSuccess && <Alert tone="success">{t('profile.saved')}</Alert>}
           {save.isError && <Alert tone="danger">{errorMessage(save.error)}</Alert>}
-          <TextField label="Email" value={user.email} disabled hint="Contact support to change your email address." />
+          <TextField label={t('profile.email')} value={user.email} disabled hint={t('profile.emailHint')} />
           <TextField
-            label="Full name"
+            label={t('profile.fullName')}
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             required
             maxLength={200}
-            error={fullName.trim() ? undefined : 'Enter your name.'}
+            error={fullName.trim() ? undefined : t('profile.nameRequired')}
           />
-          <SelectField label="Language" value={locale} onChange={(e) => setLocale(e.target.value)}>
+          <SelectField
+            label={t('profile.language')}
+            hint={t('profile.languageHint')}
+            value={locale}
+            onChange={(e) => setLocale(e.target.value)}
+          >
             {LOCALES.map((l) => (
-              <option key={l.value} value={l.value}>
+              <option key={l.code} value={l.code} lang={l.intl}>
                 {l.label}
               </option>
             ))}
           </SelectField>
           <SelectField
-            label="Timezone"
+            label={t('profile.timezone')}
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
             hint={
               browserZone && browserZone !== timezone ? (
                 <button type="button" className="text-cyan hover:underline" onClick={() => setTimezone(browserZone)}>
-                  Use this device&apos;s timezone ({browserZone})
+                  {t('profile.useDeviceZone', { zone: browserZone })}
                 </button>
               ) : (
-                'Used to group your measurements by day.'
+                t('profile.timezoneHint')
               )
             }
           >
@@ -125,7 +123,7 @@ function ProfileTab({ user }: { user: User }) {
             ))}
           </SelectField>
           <Button type="submit" loading={save.isPending} disabled={!fullName.trim()}>
-            Save changes
+            {ts('actions.saveChanges')}
           </Button>
         </form>
       </CardBody>
@@ -136,6 +134,7 @@ function ProfileTab({ user }: { user: User }) {
 // ----------------------------------------------------------------- security
 
 function ChangePasswordCard() {
+  const t = useT(billingMessages)
   const checklistId = useId()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -156,21 +155,21 @@ function ChangePasswordCard() {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     const nextErrors: typeof errors = {}
-    if (!isPasswordAcceptable(next)) nextErrors.next = 'Choose a password that meets every requirement.'
-    if (confirm !== next) nextErrors.confirm = 'Passwords do not match.'
+    if (!isPasswordAcceptable(next)) nextErrors.next = t('password.weak')
+    if (confirm !== next) nextErrors.confirm = t('password.mismatch')
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length === 0) change.mutate()
   }
 
   return (
     <Card>
-      <CardHeader title="Change password" description="Changing your password signs out all other sessions." />
+      <CardHeader title={t('password.title')} description={t('password.description')} />
       <CardBody>
         <form onSubmit={onSubmit} noValidate className="max-w-xl space-y-5">
-          {change.isSuccess && <Alert tone="success">{change.data.message}</Alert>}
+          {change.isSuccess && <Alert tone="success">{t('password.changed')}</Alert>}
           {change.isError && <Alert tone="danger">{errorMessage(change.error)}</Alert>}
           <PasswordField
-            label="Current password"
+            label={t('password.current')}
             autoComplete="current-password"
             value={current}
             onChange={(e) => setCurrent(e.target.value)}
@@ -178,7 +177,7 @@ function ChangePasswordCard() {
           />
           <div className="space-y-2">
             <PasswordField
-              label="New password"
+              label={t('password.next')}
               autoComplete="new-password"
               value={next}
               onChange={(e) => setNext(e.target.value)}
@@ -189,7 +188,7 @@ function ChangePasswordCard() {
             <PasswordChecklist password={next} id={checklistId} />
           </div>
           <PasswordField
-            label="Confirm new password"
+            label={t('password.confirm')}
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
@@ -197,7 +196,7 @@ function ChangePasswordCard() {
             required
           />
           <Button type="submit" loading={change.isPending} disabled={!current}>
-            Update password
+            {t('password.submit')}
           </Button>
         </form>
       </CardBody>
@@ -206,6 +205,7 @@ function ChangePasswordCard() {
 }
 
 function SessionsCard() {
+  const t = useT(billingMessages)
   const queryClient = useQueryClient()
   const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: () => api.get<SessionInfo[]>('/auth/sessions') })
   const revoke = useMutation({
@@ -215,7 +215,7 @@ function SessionsCard() {
 
   return (
     <Card>
-      <CardHeader title="Active sessions" description="Devices currently signed in to your account." />
+      <CardHeader title={t('sessions.title')} description={t('sessions.description')} />
       <CardBody>
         {sessions.isPending ? (
           <PageLoader />
@@ -229,11 +229,11 @@ function SessionsCard() {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {describeUserAgent(s.user_agent)}
-                    {s.current && <Badge tone="cyan">This device</Badge>}
+                    {s.current && <Badge tone="cyan">{t('sessions.thisDevice')}</Badge>}
                   </p>
                   <p className="text-xs text-muted">
-                    Last active {formatDateTime(s.last_used_at ?? s.created_at)}
-                    {s.ip_address && ` · network ${s.ip_address}`}
+                    {t('sessions.lastActive', { date: formatDateTime(s.last_used_at ?? s.created_at) })}
+                    {s.ip_address && ` · ${t('sessions.network', { ip: s.ip_address })}`}
                   </p>
                 </div>
                 {!s.current && (
@@ -243,7 +243,7 @@ function SessionsCard() {
                     loading={revoke.isPending && revoke.variables === s.id}
                     onClick={() => revoke.mutate(s.id)}
                   >
-                    Sign out
+                    {t('sessions.signOut')}
                   </Button>
                 )}
               </li>
@@ -258,19 +258,25 @@ function SessionsCard() {
 
 // ------------------------------------------------------------------ privacy
 
-const CONSENT_LABEL: Partial<Record<ConsentType, string>> = {
-  TERMS_AND_PRIVACY: 'Terms of service and privacy policy',
-  CLOUD_MEASUREMENT_STORAGE: 'Storing derived measurements in my account',
-  ORGANIZATION_AGGREGATE: 'Contributing to anonymised organisation statistics',
+const KNOWN_CONSENTS = ['TERMS_AND_PRIVACY', 'CLOUD_MEASUREMENT_STORAGE', 'ORGANIZATION_AGGREGATE'] as const
+
+function isKnownConsent(type: ConsentType): type is (typeof KNOWN_CONSENTS)[number] {
+  return (KNOWN_CONSENTS as readonly string[]).includes(type)
 }
 
-function consentLabel(c: ConsentRecord): string {
-  if (c.consent_type === 'ORGANIZATION_AGGREGATE' && c.organization_name)
-    return `Contributing to ${c.organization_name}'s anonymised statistics`
-  return CONSENT_LABEL[c.consent_type] ?? c.consent_type
+function useConsentLabel() {
+  const t = useT(billingMessages)
+  return (c: ConsentRecord): string => {
+    if (c.consent_type === 'ORGANIZATION_AGGREGATE' && c.organization_name)
+      return t('consents.orgAggregate', { org: c.organization_name })
+    return isKnownConsent(c.consent_type) ? t(`consents.types.${c.consent_type}`) : c.consent_type
+  }
 }
 
 function ConsentsCard() {
+  const t = useT(billingMessages)
+  const ts = useT(sharedMessages)
+  const consentLabel = useConsentLabel()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const consents = useQuery({ queryKey: CONSENTS_QUERY_KEY, queryFn: fetchConsents })
@@ -286,8 +292,8 @@ function ConsentsCard() {
   return (
     <Card>
       <CardHeader
-        title="Consents"
-        description="What you agreed to, when, and under which policy version. Consent to store measurements can be withdrawn at any time."
+        title={t('consents.title')}
+        description={t('consents.description')}
       />
       <CardBody className="space-y-3">
         {consents.isPending ? (
@@ -301,49 +307,49 @@ function ConsentsCard() {
                 <span>
                   <span className="font-medium">{consentLabel(c)}</span>
                   <span className="block text-xs text-muted">
-                    Given {formatDateTime(c.granted_at)} · policy {c.policy_version}
-                    {c.withdrawn_at && ` · withdrawn ${formatDateTime(c.withdrawn_at)}`}
+                    {t('consents.given', { date: formatDateTime(c.granted_at), version: c.policy_version ?? '—' })}
+                    {c.withdrawn_at && ` · ${t('consents.withdrawnOn', { date: formatDateTime(c.withdrawn_at) })}`}
                     {c.consent_type === 'ORGANIZATION_AGGREGATE' && c.active && (
                       <>
                         {' · '}
                         <Link to="/app/organization" className="text-cyan underline-offset-2 hover:underline">
-                          change on the Organization page
+                          {t('consents.changeOnOrg')}
                         </Link>
                       </>
                     )}
                   </span>
                 </span>
-                <Badge tone={c.active ? 'green' : 'neutral'}>{c.active ? 'Active' : 'Withdrawn'}</Badge>
+                <Badge tone={c.active ? 'green' : 'neutral'}>{c.active ? t('consents.active') : t('consents.withdrawn')}</Badge>
               </li>
             ))}
           </ul>
         )}
         {withdraw.isSuccess && (
           <Alert tone="success">
-            Consent withdrawn.{' '}
+            {t('consents.withdrawnDone')}{' '}
             {withdraw.data.deleted_sessions === 0
-              ? 'No stored measurements had to be deleted.'
-              : `Deleted ${withdraw.data.deleted_sessions} stored measurement session${withdraw.data.deleted_sessions === 1 ? '' : 's'}.`}
+              ? t('consents.noneDeleted')
+              : t('consents.deleted', { count: withdraw.data.deleted_sessions })}
           </Alert>
         )}
         {storageActive && (
           <Button variant="secondary" onClick={() => setOpen(true)}>
-            Withdraw consent to store measurements
+            {t('consents.withdraw')}
           </Button>
         )}
         <Dialog
           open={open}
           onClose={() => setOpen(false)}
-          title="Withdraw consent to store measurements?"
-          description="Your stored measurement history will be permanently deleted, because this consent is its only basis. You can still use live analysis; results will not be saved unless you consent again."
+          title={t('consents.confirmTitle')}
+          description={t('consents.confirmText')}
         >
           {withdraw.isError && <Alert tone="danger" className="mb-4">{errorMessage(withdraw.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
+              {ts('actions.cancel')}
             </Button>
             <Button variant="danger" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>
-              Withdraw and delete history
+              {t('consents.confirm')}
             </Button>
           </div>
         </Dialog>
@@ -353,6 +359,8 @@ function ConsentsCard() {
 }
 
 function DeleteHistoryCard() {
+  const t = useT(billingMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const remove = useMutation({
@@ -365,34 +373,34 @@ function DeleteHistoryCard() {
   return (
     <Card>
       <CardHeader
-        title="Delete measurement history"
-        description="Permanently remove every measurement session, value and quality record stored for your account."
+        title={t('history.title')}
+        description={t('history.description')}
       />
       <CardBody className="space-y-3">
         {remove.isSuccess && (
           <Alert tone="success">
             {remove.data.deleted === 0
-              ? 'There was no stored measurement history to delete.'
-              : `Deleted ${remove.data.deleted} measurement session${remove.data.deleted === 1 ? '' : 's'}.`}
+              ? t('history.nothing')
+              : t('history.deleted', { count: remove.data.deleted })}
           </Alert>
         )}
         <Button variant="danger" onClick={() => setOpen(true)}>
           <Trash2 className="h-4 w-4" aria-hidden="true" />
-          Delete history
+          {t('history.delete')}
         </Button>
         <Dialog
           open={open}
           onClose={() => setOpen(false)}
-          title="Delete all measurements?"
-          description="This permanently deletes your entire measurement history. It cannot be undone."
+          title={t('history.confirmTitle')}
+          description={t('history.confirmText')}
         >
           {remove.isError && <Alert tone="danger" className="mb-4">{errorMessage(remove.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
+              {ts('actions.cancel')}
             </Button>
             <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
-              Delete permanently
+              {t('history.confirm')}
             </Button>
           </div>
         </Dialog>
@@ -403,6 +411,8 @@ function DeleteHistoryCard() {
 
 function DeleteAccountCard() {
   const { clearSession } = useAuth()
+  const t = useT(billingMessages)
+  const ts = useT(sharedMessages)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [password, setPassword] = useState('')
@@ -423,18 +433,18 @@ function DeleteAccountCard() {
   return (
     <Card className="border-danger/30">
       <CardHeader
-        title="Delete account"
-        description="Permanently erase your account and personal data. Organizations where you are the only member are deleted too."
+        title={t('account.title')}
+        description={t('account.description')}
       />
       <CardBody>
         <Button variant="danger" onClick={() => setOpen(true)}>
-          Delete my account
+          {t('account.delete')}
         </Button>
         <Dialog
           open={open}
           onClose={close}
-          title="Delete your account?"
-          description="Your profile, measurements, sessions and consents will be permanently erased. Enter your password to confirm."
+          title={t('account.confirmTitle')}
+          description={t('account.confirmText')}
         >
           <form
             className="space-y-4"
@@ -447,7 +457,7 @@ function DeleteAccountCard() {
               <Alert tone={lastAdmin ? 'warning' : 'danger'}>{errorMessage(remove.error)}</Alert>
             )}
             <PasswordField
-              label="Password"
+              label={t('account.password')}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -455,10 +465,10 @@ function DeleteAccountCard() {
             />
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={close}>
-                Cancel
+                {ts('actions.cancel')}
               </Button>
               <Button type="submit" variant="danger" loading={remove.isPending} disabled={!password}>
-                Delete account
+                {t('account.confirm')}
               </Button>
             </div>
           </form>
@@ -469,21 +479,28 @@ function DeleteAccountCard() {
 }
 
 function PrivacyTab() {
+  const t = useT(billingMessages)
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader title="How your data is handled" />
+        <CardHeader title={t('privacy.howTitle')} />
         <CardBody>
           <ul className="space-y-2 text-sm text-muted">
-            <li>• Raw webcam video is never stored and, by default, never leaves your device.</li>
-            <li>• Derived measurements are stored only with your explicit consent.</li>
-            <li>• IP addresses in security logs are truncated before storage.</li>
+            <li>• {t('privacy.video')}</li>
+            <li>• {t('privacy.consent')}</li>
+            <li>• {t('privacy.ip')}</li>
             <li>
-              • Read the full{' '}
-              <Link to="/legal/privacy" className="text-cyan hover:underline">
-                privacy policy
-              </Link>
-              .
+              •{' '}
+              <Trans
+                text={t('privacy.policy')}
+                tags={{
+                  link: (chunk) => (
+                    <Link to="/legal/privacy" className="text-cyan hover:underline">
+                      {chunk}
+                    </Link>
+                  ),
+                }}
+              />
             </li>
           </ul>
         </CardBody>
@@ -504,6 +521,7 @@ const PERSONAL_AUDIENCES: Partial<Record<User['role'], Plan['audience'][]>> = {
 }
 
 function SubscriptionTab({ user }: { user: User }) {
+  const t = useT(billingMessages)
   const [params] = useSearchParams()
   const subscription = useQuery({ queryKey: billingKeys.mine, queryFn: mySubscription })
   const plans = useQuery({ queryKey: billingKeys.plans, queryFn: listPlans })
@@ -514,38 +532,37 @@ function SubscriptionTab({ user }: { user: User }) {
   const { plan, scope, status, current_period_end, billing_enabled } = sub
   const price =
     plan.price_monthly_cents === null
-      ? 'Custom pricing'
+      ? t('subscription.customPricing')
       : plan.price_monthly_cents === 0
-        ? 'Free'
+        ? t('subscription.free')
         : sub.billing_interval === 'YEAR' && plan.price_yearly_cents !== null
-          ? `${formatPrice(plan.price_yearly_cents, plan.currency)} / year`
-          : `${formatPrice(plan.price_monthly_cents, plan.currency)} / month`
+          ? t('subscription.perYear', { price: formatPrice(plan.price_yearly_cents, plan.currency) })
+          : t('subscription.perMonth', { price: formatPrice(plan.price_monthly_cents, plan.currency) })
   const audiences = PERSONAL_AUDIENCES[user.role] ?? []
   const offered = (plans.data ?? []).filter((p) => audiences.includes(p.audience) && (p.purchasable?.length ?? 0) > 0)
   const paid = sub.managed_by === 'provider'
+  const planText = localizedPlan(plan)
 
   return (
     <div className="space-y-6">
       <CheckoutNotice outcome={params.get('checkout')} confirmed={plan.code !== 'FREE'} queryKeys={[billingKeys.mine]} />
       <Card>
         <CardHeader
-          title="Current plan"
-          description={
-            scope === 'ORGANIZATION' ? 'Provided by your organization and managed by its administrators.' : 'Your personal plan.'
-          }
+          title={t('subscription.current')}
+          description={scope === 'ORGANIZATION' ? t('subscription.orgScope') : t('subscription.userScope')}
           actions={
             <Badge tone={status === 'ACTIVE' || status === 'TRIALING' ? 'green' : 'warning'}>
-              {status.replace('_', ' ').toLowerCase()}
+              {t(`subscription.status.${status}`)}
             </Badge>
           }
         />
         <CardBody className="space-y-5">
           <div>
-            <p className="font-display text-2xl font-semibold">{plan.name}</p>
+            <p className="font-display text-2xl font-semibold">{planText.name}</p>
             <p className="text-muted">{price}</p>
           </div>
           <ul className="grid gap-2 text-sm sm:grid-cols-2">
-            {plan.features.map((f) => (
+            {planText.features.map((f) => (
               <li key={f} className="text-ink/90">
                 • {f}
               </li>
@@ -553,34 +570,40 @@ function SubscriptionTab({ user }: { user: User }) {
           </ul>
           {current_period_end && (
             <p className="text-sm text-muted">
-              {sub.cancel_at_period_end ? 'Ends' : sub.managed_by === 'manual' ? 'Contract until' : 'Renews'}{' '}
-              {formatDate(current_period_end)}
+              {sub.cancel_at_period_end
+                ? t('subscription.ends', { date: formatDate(current_period_end) })
+                : sub.managed_by === 'manual'
+                  ? t('subscription.contractUntil', { date: formatDate(current_period_end) })
+                  : t('subscription.renews', { date: formatDate(current_period_end) })}
             </p>
           )}
           {status === 'PAST_DUE' && (
-            <Alert tone="warning" title="Payment overdue">
-              The last payment did not go through. Update your payment method on the billing page to keep your plan.
+            <Alert tone="warning" title={t('subscription.pastDueTitle')}>
+              {t('subscription.pastDueText')}
             </Alert>
           )}
           {sub.can_manage_billing && scope === 'USER' && (
             <div className="space-y-2">
               <Button variant="secondary" loading={portal.isPending} onClick={() => portal.mutate()}>
                 <CreditCard className="h-4 w-4" aria-hidden="true" />
-                Manage billing
+                {t('subscription.manage')}
               </Button>
-              <p className="text-xs text-muted">
-                Change plan, update the payment method, download invoices or cancel on the payment provider&apos;s page.
-              </p>
+              <p className="text-xs text-muted">{t('subscription.manageHint')}</p>
               {portal.isError && <Alert tone="danger">{errorMessage(portal.error)}</Alert>}
             </div>
           )}
           {!billing_enabled && scope === 'USER' && (
-            <Alert tone="info" title="Online payments are not enabled">
-              Plans cannot be bought online on this server yet. Compare plans on the{' '}
-              <Link to="/#pricing" className="text-cyan hover:underline">
-                pricing page
-              </Link>
-              .
+            <Alert tone="info" title={t('subscription.offlineTitle')}>
+              <Trans
+                text={t('subscription.offlineText')}
+                tags={{
+                  link: (chunk) => (
+                    <Link to="/#pricing" className="text-cyan hover:underline">
+                      {chunk}
+                    </Link>
+                  ),
+                }}
+              />
             </Alert>
           )}
         </CardBody>
@@ -588,7 +611,7 @@ function SubscriptionTab({ user }: { user: User }) {
 
       {billing_enabled && scope === 'USER' && !paid && offered.length > 0 && (
         <Card>
-          <CardHeader title="Upgrade" description="Choose a plan. You can cancel at any time." />
+          <CardHeader title={t('subscription.upgrade')} description={t('subscription.upgradeDescription')} />
           <CardBody>
             <PlanChooser plans={offered} currentCode={plan.code} />
           </CardBody>
@@ -597,7 +620,7 @@ function SubscriptionTab({ user }: { user: User }) {
 
       {scope === 'USER' && (
         <Card>
-          <CardHeader title="Payments" description="Payments for your personal plan." />
+          <CardHeader title={t('subscription.payments')} description={t('subscription.paymentsDescription')} />
           <CardBody>
             <PaymentHistory />
           </CardBody>
@@ -611,6 +634,7 @@ function SubscriptionTab({ user }: { user: User }) {
 
 export function SettingsPage() {
   const { user } = useAuth()
+  const t = useT(billingMessages)
   const [params, setParams] = useSearchParams()
   const tab = (TABS.find((t) => t.id === params.get('tab'))?.id ?? 'profile') as TabId
   if (!user) return null
@@ -618,12 +642,12 @@ export function SettingsPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Settings</h1>
-        <p className="text-muted">Manage your profile, security, data and plan.</p>
+        <h1 className="font-display text-2xl font-semibold sm:text-3xl">{t('settings.title')}</h1>
+        <p className="text-muted">{t('settings.subtitle')}</p>
       </header>
-      <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1">
+      <nav aria-label={t('settings.sections')} className="-mx-1 overflow-x-auto px-1">
         <ul className="flex min-w-max gap-1 border-b border-line">
-          {TABS.map(({ id, label, icon: Icon }) => (
+          {TABS.map(({ id, icon: Icon }) => (
             <li key={id}>
               <button
                 type="button"
@@ -635,7 +659,7 @@ export function SettingsPage() {
                 )}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
-                {label}
+                {t(`settings.tabs.${id}`)}
               </button>
             </li>
           ))}

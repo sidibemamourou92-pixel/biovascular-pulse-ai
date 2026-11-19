@@ -11,8 +11,11 @@ import {
   type TooltipContentProps,
 } from 'recharts'
 
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
 import { formatNumber } from '@/lib/format'
 
+import { analysisMessages } from '../i18n'
 import type { BeatSeries, IntervalStatus } from '../signal/prv'
 
 // Chart tokens (docs/DESIGN_SYSTEM.md): one series in brand cyan.
@@ -20,13 +23,6 @@ const SERIES = '#00D4FF'
 const SURFACE = '#0D1F35'
 const GRID = '#1E3553'
 const AXIS_TEXT = '#91A4B7'
-
-export const INTERVAL_STATUS_LABEL: Record<IntervalStatus, string> = {
-  accepted: 'Accepted',
-  motion: 'Rejected · movement',
-  out_of_range: 'Rejected · out of range',
-  outlier: 'Rejected · irregular detection',
-}
 
 interface Row {
   t: number
@@ -37,22 +33,25 @@ interface Row {
 }
 
 function IntervalTooltip({ active, payload }: TooltipContentProps<number, string>) {
+  const t = useT(analysisMessages)
   if (!active || !payload?.length) return null
   const row = payload[0].payload as Row
   return (
     <div className="rounded-xl border border-line-strong bg-canvas/95 px-3 py-2.5 text-sm shadow-xl">
-      <p className="text-xs text-muted">Beat at {formatNumber(row.t, 1)} s</p>
+      <p className="text-xs text-muted">{t('tachogram.beatAt', { t: formatNumber(row.t, 1) })}</p>
       <p className="mt-1 flex items-center gap-2">
         <span className="h-0.5 w-3 rounded-full" style={{ background: SERIES }} aria-hidden="true" />
         <span className="font-semibold text-ink">{formatNumber(row.rawIbi, 0)} ms</span>
       </p>
-      <p className="mt-0.5 pl-5 text-xs text-muted">{INTERVAL_STATUS_LABEL[row.status]}</p>
+      <p className="mt-0.5 ps-5 text-xs text-muted">{t(`tachogram.status.${row.status}`)}</p>
     </div>
   )
 }
 
 /** Inter-beat intervals over time (tachogram). `offsetS` maps beat times onto the session time axis. */
 export function TachogramChart({ series, offsetS }: { series: BeatSeries; offsetS: number }) {
+  const t = useT(analysisMessages)
+  const tc = useT(commonMessages)
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const rows: Row[] = series.intervals.map((i) => ({
     t: i.endS + offsetS,
@@ -67,7 +66,7 @@ export function TachogramChart({ series, offsetS }: { series: BeatSeries; offset
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">
-          Interval between beats (ms) · {accepted} of {rows.length} intervals accepted
+          {t('tachogram.heading', { accepted, total: rows.length })}
         </p>
         {accepted > 0 && (
           <button
@@ -77,12 +76,12 @@ export function TachogramChart({ series, offsetS }: { series: BeatSeries; offset
             aria-pressed={view === 'table'}
           >
             {view === 'chart' ? <Table2 className="h-3.5 w-3.5" /> : <BarChart3 className="h-3.5 w-3.5" />}
-            {view === 'chart' ? 'Show as table' : 'Show as chart'}
+            {view === 'chart' ? tc('trend.showTable') : tc('trend.showChart')}
           </button>
         )}
       </div>
       {shown === 'chart' ? (
-        <figure aria-label="Interval between beats over time" className="h-52 w-full">
+        <figure aria-label={t('tachogram.chartLabel')} className="h-52 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
               <CartesianGrid stroke={GRID} strokeWidth={1} vertical={false} />
@@ -131,17 +130,17 @@ export function TachogramChart({ series, offsetS }: { series: BeatSeries; offset
       ) : (
         <div className="max-h-64 overflow-y-auto rounded-xl border border-line">
           <table className="w-full text-sm">
-            <caption className="sr-only">Interval between beats</caption>
-            <thead className="sticky top-0 bg-raised text-left text-xs text-muted">
+            <caption className="sr-only">{t('tachogram.caption')}</caption>
+            <thead className="sticky top-0 bg-raised text-start text-xs text-muted">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Beat at
+                  {t('tachogram.beatAtColumn')}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Status
+                  {t('tachogram.status_')}
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Interval (ms)
+                <th scope="col" className="px-3 py-2 text-end font-medium">
+                  {t('tachogram.interval')}
                 </th>
               </tr>
             </thead>
@@ -149,8 +148,8 @@ export function TachogramChart({ series, offsetS }: { series: BeatSeries; offset
               {rows.map((r) => (
                 <tr key={r.t}>
                   <td className="px-3 py-2">{formatNumber(r.t, 1)} s</td>
-                  <td className="px-3 py-2 text-muted">{INTERVAL_STATUS_LABEL[r.status]}</td>
-                  <td className={r.ibi === null ? 'px-3 py-2 text-right text-muted' : 'px-3 py-2 text-right'}>
+                  <td className="px-3 py-2 text-muted">{t(`tachogram.status.${r.status}`)}</td>
+                  <td className={r.ibi === null ? 'px-3 py-2 text-end text-muted' : 'px-3 py-2 text-end'}>
                     {formatNumber(r.rawIbi, 0)}
                   </td>
                 </tr>

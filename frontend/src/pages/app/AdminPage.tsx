@@ -39,7 +39,10 @@ import {
   type AdminOrganization,
   type AdminUser,
 } from '@/features/admin/api'
+import { adminMessages } from '@/features/admin/i18n'
 import { NotAvailable } from '@/features/professional/components/NotAvailable'
+import { useT } from '@/i18n'
+import { sharedMessages } from '@/i18n/shared'
 import { errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
@@ -48,23 +51,28 @@ import type { UserRole } from '@/types/api'
 
 type Tab = 'overview' | 'users' | 'organizations' | 'billing' | 'audit' | 'contact'
 
-const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string }> }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutGrid },
-  { id: 'users', label: 'Accounts', icon: Users },
-  { id: 'organizations', label: 'Organizations', icon: Building2 },
-  { id: 'billing', label: 'Plans & billing', icon: CreditCard },
-  { id: 'audit', label: 'Audit log', icon: ClipboardList },
-  { id: 'contact', label: 'Contact requests', icon: Inbox },
+const TABS: { id: Tab; icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'overview', icon: LayoutGrid },
+  { id: 'users', icon: Users },
+  { id: 'organizations', icon: Building2 },
+  { id: 'billing', icon: CreditCard },
+  { id: 'audit', icon: ClipboardList },
+  { id: 'contact', icon: Inbox },
 ]
 
-const ROLE_LABEL: Record<UserRole, string> = {
-  SUPER_ADMIN: 'Platform admin',
-  PERSONAL_USER: 'Personal',
-  PROFESSIONAL: 'Professional',
-  RESEARCHER: 'Researcher',
-  ENTERPRISE_ADMIN: 'Enterprise admin',
-  ENTERPRISE_MEMBER: 'Enterprise member',
-}
+const ROLES: UserRole[] = [
+  'SUPER_ADMIN',
+  'PERSONAL_USER',
+  'PROFESSIONAL',
+  'RESEARCHER',
+  'ENTERPRISE_ADMIN',
+  'ENTERPRISE_MEMBER',
+]
+
+const isRole = (role: string): role is UserRole => (ROLES as string[]).includes(role)
+
+const TOPICS = { GENERAL: 1, SALES: 1, RESEARCH: 1, SUPPORT: 1, PRIVACY: 1 }
+type Topic = keyof typeof TOPICS
 
 function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (
@@ -77,18 +85,19 @@ function Stat({ label, value, note }: { label: string; value: string | number; n
 }
 
 function Pager({ total, offset, onOffset }: { total: number; offset: number; onOffset: (o: number) => void }) {
+  const ts = useT(sharedMessages)
   if (total <= PAGE) return null
   return (
     <div className="mt-3 flex items-center justify-between text-xs text-muted">
       <span>
-        {offset + 1}–{Math.min(offset + PAGE, total)} of {total}
+        {ts('pagination', { from: offset + 1, to: Math.min(offset + PAGE, total), total })}
       </span>
       <span className="flex gap-2">
         <Button variant="ghost" size="sm" disabled={offset === 0} onClick={() => onOffset(Math.max(0, offset - PAGE))}>
-          Previous
+          {ts('actions.previous')}
         </Button>
         <Button variant="ghost" size="sm" disabled={offset + PAGE >= total} onClick={() => onOffset(offset + PAGE)}>
-          Next
+          {ts('actions.next')}
         </Button>
       </span>
     </div>
@@ -115,12 +124,14 @@ function ReasonDialog({
   onConfirm: (reason: string) => void
   onClose: () => void
 }) {
+  const t = useT(adminMessages)
+  const ts = useT(sharedMessages)
   const [reason, setReason] = useState('')
   return (
     <Dialog open={open} onClose={onClose} title={title} description={description}>
       <div className="space-y-4">
         <TextAreaField
-          label="Reason (kept in the audit log)"
+          label={t('common.reason')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           rows={3}
@@ -129,7 +140,7 @@ function ReasonDialog({
         {error ? <Alert tone="danger">{errorMessage(error)}</Alert> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {ts('actions.cancel')}
           </Button>
           <Button
             variant="danger"
@@ -148,6 +159,7 @@ function ReasonDialog({
 // --- overview ------------------------------------------------------------------------------------
 
 function OverviewTab() {
+  const t = useT(adminMessages)
   const overview = useQuery({ queryKey: adminKeys.overview, queryFn: getOverview })
   if (overview.isPending) return <PageLoader />
   if (overview.isError) return <Alert tone="danger">{errorMessage(overview.error)}</Alert>
@@ -157,43 +169,43 @@ function OverviewTab() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="Accounts"
+          label={t('overview.accounts')}
           value={o.users_total}
-          note={`${o.users_unverified} unverified · ${o.users_suspended} suspended`}
+          note={t('overview.accountsNote', { unverified: o.users_unverified, suspended: o.users_suspended })}
         />
         <Stat
-          label="Organizations"
+          label={t('overview.organizations')}
           value={o.organizations_total}
-          note={`${o.organizations_suspended} suspended · ${o.contracts} on contract`}
+          note={t('overview.organizationsNote', { suspended: o.organizations_suspended, contracts: o.contracts })}
         />
         <Stat
-          label="Paid subscriptions"
+          label={t('overview.paid')}
           value={paid.reduce((n, [, c]) => n + c, 0)}
-          note={paid.length ? paid.map(([code, n]) => `${code} ${n}`).join(' · ') : 'none'}
+          note={paid.length ? paid.map(([code, n]) => `${code} ${n}`).join(' · ') : t('overview.none')}
         />
-        <Stat label="Open contact requests" value={o.open_contact_requests} />
-        <Stat label="Sessions saved, 30 days" value={o.sessions_saved_30d} note="Platform total; no per-person data" />
-        <Stat label="PDF reports, 30 days" value={o.reports_generated_30d} />
+        <Stat label={t('overview.openContacts')} value={o.open_contact_requests} />
+        <Stat label={t('overview.sessions')} value={o.sessions_saved_30d} note={t('overview.sessionsNote')} />
+        <Stat label={t('overview.reports')} value={o.reports_generated_30d} />
         {o.payments_30d.length === 0 ? (
-          <Stat label="Payments, 30 days" value="—" note="No payments recorded" />
+          <Stat label={t('overview.payments')} value="—" note={t('overview.noPayments')} />
         ) : (
           o.payments_30d.map((p) => (
             <Stat
               key={p.currency}
-              label={`Payments, 30 days (${p.currency})`}
+              label={t('overview.paymentsIn', { currency: p.currency })}
               value={formatPrice(p.succeeded_cents, p.currency)}
-              note={`${p.failed_count} failed`}
+              note={t('overview.failed', { count: p.failed_count })}
             />
           ))
         )}
       </div>
       <Card>
-        <CardHeader title="Accounts by role" />
+        <CardHeader title={t('overview.byRole')} />
         <CardBody>
           <ul className="grid gap-2 text-sm sm:grid-cols-3">
             {Object.entries(o.users_by_role).map(([role, n]) => (
               <li key={role} className="flex justify-between rounded-lg border border-line px-3 py-2">
-                <span className="text-muted">{ROLE_LABEL[role as UserRole] ?? role}</span>
+                <span className="text-muted">{isRole(role) ? t(`roles.${role}`) : role}</span>
                 <span className="font-medium tabular-nums">{n}</span>
               </li>
             ))}
@@ -207,6 +219,7 @@ function OverviewTab() {
 // --- users -----------------------------------------------------------------------------------------
 
 function UsersTab({ selfId }: { selfId: string }) {
+  const t = useT(adminMessages)
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
@@ -234,29 +247,29 @@ function UsersTab({ selfId }: { selfId: string }) {
   return (
     <Card>
       <CardHeader
-        title="Accounts"
-        description="Account and plan information only. Measurements are never shown here."
+        title={t('users.title')}
+        description={t('users.description')}
       />
       <CardBody className="space-y-4">
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_10rem_auto] sm:items-end">
-          <TextField label="Search name or email" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <SelectField label="Role" value={role} onChange={(e) => (setRole(e.target.value), setOffset(0))}>
-            <option value="">All roles</option>
-            {Object.entries(ROLE_LABEL).map(([value, label]) => (
+          <TextField label={t('users.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SelectField label={t('users.role')} value={role} onChange={(e) => (setRole(e.target.value), setOffset(0))}>
+            <option value="">{t('users.allRoles')}</option>
+            {ROLES.map((value) => (
               <option key={value} value={value}>
-                {label}
+                {t(`roles.${value}`)}
               </option>
             ))}
           </SelectField>
-          <SelectField label="Status" value={status} onChange={(e) => (setStatus(e.target.value), setOffset(0))}>
-            <option value="">All</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="unverified">Email not verified</option>
+          <SelectField label={t('common.status')} value={status} onChange={(e) => (setStatus(e.target.value), setOffset(0))}>
+            <option value="">{t('users.all')}</option>
+            <option value="active">{t('common.active')}</option>
+            <option value="suspended">{t('common.suspended')}</option>
+            <option value="unverified">{t('users.unverifiedFilter')}</option>
           </SelectField>
           <Button type="submit">
             <Search className="h-4 w-4" aria-hidden="true" />
-            Search
+            {t('common.search')}
           </Button>
         </form>
         {users.isPending ? (
@@ -264,27 +277,27 @@ function UsersTab({ selfId }: { selfId: string }) {
         ) : users.isError ? (
           <Alert tone="danger">{errorMessage(users.error)}</Alert>
         ) : users.data.items.length === 0 ? (
-          <p className="text-sm text-muted">No accounts match.</p>
+          <p className="text-sm text-muted">{t('users.none')}</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Accounts</caption>
+            <table className="w-full text-start text-sm">
+              <caption className="sr-only">{t('users.title')}</caption>
               <thead className="bg-raised text-xs text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Account
+                    {t('users.account')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Role · plan
+                    {t('users.rolePlan')}
                   </th>
                   <th scope="col" className="hidden px-3 py-2.5 font-medium lg:table-cell">
-                    Last sign-in
+                    {t('users.lastSignIn')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Status
+                    {t('common.status')}
                   </th>
                   <th scope="col" className="px-3 py-2.5">
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t('common.actions')}</span>
                   </th>
                 </tr>
               </thead>
@@ -297,24 +310,24 @@ function UsersTab({ selfId }: { selfId: string }) {
                       {u.organizations.length > 0 && <p className="text-xs text-muted">{u.organizations.join(', ')}</p>}
                     </td>
                     <td className="px-3 py-3">
-                      <p>{ROLE_LABEL[u.role]}</p>
+                      <p>{t(`roles.${u.role}`)}</p>
                       <p className="text-xs text-muted">{u.plan ?? '—'}</p>
                     </td>
                     <td className="hidden px-3 py-3 text-muted lg:table-cell">
-                      {u.last_login_at ? formatDateTime(u.last_login_at) : 'Never'}
+                      {u.last_login_at ? formatDateTime(u.last_login_at) : t('users.never')}
                     </td>
                     <td className="px-3 py-3">
                       <span className="flex flex-wrap gap-1">
-                        <Badge tone={u.is_active ? 'green' : 'danger'}>{u.is_active ? 'Active' : 'Suspended'}</Badge>
-                        {!u.email_verified && <Badge tone="warning">Unverified</Badge>}
+                        <Badge tone={u.is_active ? 'green' : 'danger'}>{u.is_active ? t('common.active') : t('common.suspended')}</Badge>
+                        {!u.email_verified && <Badge tone="warning">{t('users.unverified')}</Badge>}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-3 text-end">
                       {u.id === selfId ? (
-                        <span className="text-xs text-muted">You</span>
+                        <span className="text-xs text-muted">{t('users.you')}</span>
                       ) : u.is_active ? (
                         <Button variant="ghost" size="sm" onClick={() => setSuspending(u)}>
-                          Suspend
+                          {t('common.suspend')}
                         </Button>
                       ) : (
                         <Button
@@ -323,7 +336,7 @@ function UsersTab({ selfId }: { selfId: string }) {
                           loading={reactivate.isPending && reactivate.variables === u.id}
                           onClick={() => reactivate.mutate(u.id)}
                         >
-                          Reactivate
+                          {t('common.reactivate')}
                         </Button>
                       )}
                     </td>
@@ -338,9 +351,9 @@ function UsersTab({ selfId }: { selfId: string }) {
         <ReasonDialog
           key={suspending?.id ?? 'none'}
           open={suspending !== null}
-          title={`Suspend ${suspending?.full_name ?? 'account'}?`}
-          description="They are signed out everywhere and cannot sign in until reactivated. Their data is kept."
-          confirmLabel="Suspend account"
+          title={t('users.suspendTitle', { name: suspending?.full_name ?? t('users.fallback') })}
+          description={t('users.suspendDescription')}
+          confirmLabel={t('users.suspendConfirm')}
           pending={suspend.isPending}
           error={suspend.error}
           onConfirm={(reason) => suspending && suspend.mutate({ id: suspending.id, reason })}
@@ -354,6 +367,8 @@ function UsersTab({ selfId }: { selfId: string }) {
 // --- organizations ------------------------------------------------------------------------------------
 
 function ContractDialog({ org, onClose }: { org: AdminOrganization | null; onClose: () => void }) {
+  const t = useT(adminMessages)
+  const ts = useT(sharedMessages)
   const queryClient = useQueryClient()
   const id = useId()
   const [plan, setPlan] = useState<'TEAM' | 'ENTERPRISE'>('ENTERPRISE')
@@ -377,44 +392,44 @@ function ContractDialog({ org, onClose }: { org: AdminOrganization | null; onClo
     <Dialog
       open={org !== null}
       onClose={onClose}
-      title={`Contract plan for ${org?.name ?? ''}`}
-      description="For organisations invoiced outside the platform. It replaces any previous contract; organisations paying online are managed through the payment provider."
+      title={t('contract.title', { name: org?.name ?? '' })}
+      description={t('contract.description')}
     >
       <div className="space-y-4">
-        <SelectField label="Plan" value={plan} onChange={(e) => setPlan(e.target.value as 'TEAM' | 'ENTERPRISE')}>
-          <option value="ENTERPRISE">Enterprise</option>
-          <option value="TEAM">Team</option>
+        <SelectField label={t('common.plan')} value={plan} onChange={(e) => setPlan(e.target.value as 'TEAM' | 'ENTERPRISE')}>
+          <option value="ENTERPRISE">{t('contract.enterprise')}</option>
+          <option value="TEAM">{t('contract.team')}</option>
         </SelectField>
         <TextField
-          label="Seats"
+          label={t('common.seats')}
           type="number"
           min={1}
           value={seats}
           onChange={(e) => setSeats(e.target.value)}
-          error={seatsValid ? undefined : 'Enter a whole number of seats.'}
-          hint={`The organisation has ${org?.member_count ?? 0} member(s).`}
+          error={seatsValid ? undefined : t('contract.seatsError')}
+          hint={t('contract.seatsHint', { count: org?.member_count ?? 0 })}
         />
         <TextField
           id={`${id}-until`}
-          label="Contract end date"
+          label={t('contract.until')}
           type="date"
           value={until}
           disabled={openEnded}
           onChange={(e) => setUntil(e.target.value)}
-          hint="The free plan applies again after this date."
+          hint={t('contract.untilHint')}
         />
-        <Checkbox label="No end date" checked={openEnded} onChange={(e) => setOpenEnded(e.target.checked)} />
+        <Checkbox label={t('contract.noEnd')} checked={openEnded} onChange={(e) => setOpenEnded(e.target.checked)} />
         {assign.isError && <Alert tone="danger">{errorMessage(assign.error)}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {ts('actions.cancel')}
           </Button>
           <Button
             disabled={!seatsValid || (!openEnded && !until)}
             loading={assign.isPending}
             onClick={() => assign.mutate()}
           >
-            Save contract
+            {t('contract.save')}
           </Button>
         </div>
       </div>
@@ -423,6 +438,7 @@ function ContractDialog({ org, onClose }: { org: AdminOrganization | null; onClo
 }
 
 function OrganizationsTab() {
+  const t = useT(adminMessages)
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
@@ -445,8 +461,8 @@ function OrganizationsTab() {
   return (
     <Card>
       <CardHeader
-        title="Organizations"
-        description="Plans, seats and status. Statistics and who contributes to them are not visible here."
+        title={t('organizations.title')}
+        description={t('organizations.description')}
       />
       <CardBody className="space-y-4">
         <form
@@ -458,11 +474,11 @@ function OrganizationsTab() {
           className="flex flex-wrap items-end gap-3"
         >
           <div className="min-w-0 flex-1">
-            <TextField label="Search name" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <TextField label={t('organizations.search')} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <Button type="submit">
             <Search className="h-4 w-4" aria-hidden="true" />
-            Search
+            {t('common.search')}
           </Button>
         </form>
         {orgs.isPending ? (
@@ -470,27 +486,27 @@ function OrganizationsTab() {
         ) : orgs.isError ? (
           <Alert tone="danger">{errorMessage(orgs.error)}</Alert>
         ) : orgs.data.items.length === 0 ? (
-          <p className="text-sm text-muted">No organizations match.</p>
+          <p className="text-sm text-muted">{t('organizations.none')}</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Organizations</caption>
+            <table className="w-full text-start text-sm">
+              <caption className="sr-only">{t('organizations.title')}</caption>
               <thead className="bg-raised text-xs text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Organization
+                    {t('organizations.organization')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Plan
+                    {t('common.plan')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Seats
+                    {t('common.seats')}
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-medium">
-                    Status
+                    {t('common.status')}
                   </th>
                   <th scope="col" className="px-3 py-2.5">
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t('common.actions')}</span>
                   </th>
                 </tr>
               </thead>
@@ -500,17 +516,20 @@ function OrganizationsTab() {
                     <td className="px-3 py-3">
                       <p className="font-medium">{o.name}</p>
                       <p className="text-xs text-muted">
-                        {o.member_count} member{o.member_count === 1 ? '' : 's'} · since {formatDate(o.created_at)}
+                        {t('organizations.members', { count: o.member_count })} ·{' '}
+                        {t('organizations.since', { date: formatDate(o.created_at) })}
                       </p>
                     </td>
                     <td className="px-3 py-3">
                       <p>{o.plan ?? '—'}</p>
                       <p className="text-xs text-muted">
                         {o.managed_by === 'manual'
-                          ? `Contract${o.current_period_end ? ` until ${formatDate(o.current_period_end)}` : ''}`
+                          ? o.current_period_end
+                            ? t('organizations.contractUntil', { date: formatDate(o.current_period_end) })
+                            : t('organizations.contract')
                           : o.managed_by === 'provider'
-                            ? 'Paid online'
-                            : 'Free'}
+                            ? t('organizations.paidOnline')
+                            : t('organizations.free')}
                       </p>
                     </td>
                     <td className="px-3 py-3 tabular-nums">
@@ -518,13 +537,13 @@ function OrganizationsTab() {
                       {o.seat_limit !== null && <span className="text-muted"> / {o.seat_limit}</span>}
                     </td>
                     <td className="px-3 py-3">
-                      <Badge tone={o.is_active ? 'green' : 'danger'}>{o.is_active ? 'Active' : 'Suspended'}</Badge>
+                      <Badge tone={o.is_active ? 'green' : 'danger'}>{o.is_active ? t('common.active') : t('common.suspended')}</Badge>
                     </td>
                     <td className="px-3 py-3">
                       <span className="flex flex-wrap justify-end gap-1">
                         {o.managed_by !== 'provider' && (
                           <Button variant="ghost" size="sm" onClick={() => setContract(o)}>
-                            Contract…
+                            {t('organizations.contractButton')}
                           </Button>
                         )}
                         {o.managed_by === 'manual' && (
@@ -534,12 +553,12 @@ function OrganizationsTab() {
                             loading={end.isPending && end.variables === o.id}
                             onClick={() => end.mutate(o.id)}
                           >
-                            End contract
+                            {t('organizations.endContract')}
                           </Button>
                         )}
                         {o.is_active ? (
                           <Button variant="ghost" size="sm" onClick={() => setSuspending(o)}>
-                            Suspend
+                            {t('common.suspend')}
                           </Button>
                         ) : (
                           <Button
@@ -548,7 +567,7 @@ function OrganizationsTab() {
                             loading={reactivate.isPending && reactivate.variables === o.id}
                             onClick={() => reactivate.mutate(o.id)}
                           >
-                            Reactivate
+                            {t('common.reactivate')}
                           </Button>
                         )}
                       </span>
@@ -566,9 +585,9 @@ function OrganizationsTab() {
         <ReasonDialog
           key={suspending?.id ?? 'none'}
           open={suspending !== null}
-          title={`Suspend ${suspending?.name ?? 'organization'}?`}
-          description="Members lose access to the organization and its API keys stop working. Members' own accounts and data are not affected."
-          confirmLabel="Suspend organization"
+          title={t('organizations.suspendTitle', { name: suspending?.name ?? t('organizations.fallback') })}
+          description={t('organizations.suspendDescription')}
+          confirmLabel={t('organizations.suspendConfirm')}
           pending={suspend.isPending}
           error={suspend.error}
           onConfirm={(reason) => suspending && suspend.mutate({ id: suspending.id, reason })}
@@ -583,6 +602,7 @@ function OrganizationsTab() {
 // --- plans & billing ----------------------------------------------------------------------------------------
 
 function BillingTab() {
+  const t = useT(adminMessages)
   const overview = useQuery({ queryKey: adminKeys.overview, queryFn: getOverview })
   const plans = useQuery({ queryKey: adminKeys.plans, queryFn: listAdminPlans })
   const b = overview.data?.billing
@@ -590,8 +610,8 @@ function BillingTab() {
     <div className="space-y-6">
       <Card>
         <CardHeader
-          title="Payment provider"
-          description="Read from the server configuration. Keys are never shown; they are set in the environment."
+          title={t('billing.providerTitle')}
+          description={t('billing.providerDescription')}
         />
         <CardBody>
           {!b ? (
@@ -600,37 +620,34 @@ function BillingTab() {
             <div className="space-y-4">
               <dl className="grid gap-4 text-sm sm:grid-cols-4">
                 <div>
-                  <dt className="text-muted">Provider</dt>
+                  <dt className="text-muted">{t('billing.provider')}</dt>
                   <dd className="mt-1 font-semibold capitalize">{b.provider}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Online purchases</dt>
+                  <dt className="text-muted">{t('billing.online')}</dt>
                   <dd className="mt-1">
-                    <Badge tone={b.enabled ? 'green' : 'neutral'}>{b.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                    <Badge tone={b.enabled ? 'green' : 'neutral'}>{b.enabled ? t('billing.enabled') : t('billing.disabled')}</Badge>
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Webhook events, 30 days</dt>
+                  <dt className="text-muted">{t('billing.events')}</dt>
                   <dd className="mt-1 font-semibold tabular-nums">
                     {b.events_30d}
                     {b.ignored_events_30d > 0 && (
-                      <span className="text-xs font-normal text-muted"> ({b.ignored_events_30d} ignored)</span>
+                      <span className="text-xs font-normal text-muted"> {t('billing.ignored', { count: b.ignored_events_30d })}</span>
                     )}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted">Last webhook event</dt>
-                  <dd className="mt-1 font-semibold">{b.last_event_at ? formatDateTime(b.last_event_at) : 'None'}</dd>
+                  <dt className="text-muted">{t('billing.lastEvent')}</dt>
+                  <dd className="mt-1 font-semibold">{b.last_event_at ? formatDateTime(b.last_event_at) : t('billing.none')}</dd>
                 </div>
               </dl>
               {b.enabled && !b.webhook_secret_set && (
-                <Alert tone="warning">The webhook signing secret is missing: payments would never be confirmed.</Alert>
+                <Alert tone="warning">{t('billing.secretMissing')}</Alert>
               )}
               {!b.enabled && (
-                <Alert tone="info">
-                  Set PAYMENT_PROVIDER=stripe with STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICES to enable
-                  purchases. Contract plans can be assigned on the Organizations tab in the meantime.
-                </Alert>
+                <Alert tone="info">{t('billing.setup')}</Alert>
               )}
             </div>
           )}
@@ -638,8 +655,8 @@ function BillingTab() {
       </Card>
       <Card>
         <CardHeader
-          title="Plan catalogue"
-          description="Prices shown to customers and the provider prices configured."
+          title={t('billing.catalogueTitle')}
+          description={t('billing.catalogueDescription')}
         />
         <CardBody>
           {plans.isPending ? (
@@ -648,21 +665,21 @@ function BillingTab() {
             <Alert tone="danger">{errorMessage(plans.error)}</Alert>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">
-              <table className="w-full text-left text-sm">
-                <caption className="sr-only">Plans</caption>
+              <table className="w-full text-start text-sm">
+                <caption className="sr-only">{t('billing.plans')}</caption>
                 <thead className="bg-raised text-xs text-muted">
                   <tr>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Plan
+                      {t('common.plan')}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Price
+                      {t('billing.price')}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Can be bought online
+                      {t('billing.buyable')}
                     </th>
                     <th scope="col" className="px-3 py-2.5 font-medium">
-                      Listed
+                      {t('billing.listed')}
                     </th>
                   </tr>
                 </thead>
@@ -677,19 +694,21 @@ function BillingTab() {
                       </td>
                       <td className="px-3 py-3 tabular-nums">
                         {p.price_monthly_cents === null
-                          ? 'Quote'
-                          : `${formatPrice(p.price_monthly_cents, p.currency)} / month${p.limits.seat_based ? ' / seat' : ''}`}
+                          ? t('billing.quote')
+                          : t(p.limits.seat_based ? 'billing.perMonthSeat' : 'billing.perMonth', {
+                              price: formatPrice(p.price_monthly_cents, p.currency),
+                            })}
                       </td>
                       <td className="px-3 py-3">
                         {p.purchasable && p.purchasable.length > 0
-                          ? p.purchasable.map((i) => (i === 'MONTH' ? 'Monthly' : 'Yearly')).join(', ')
+                          ? p.purchasable.map((i) => (i === 'MONTH' ? t('billing.monthly') : t('billing.yearly'))).join(', ')
                           : p.provider_prices.length > 0
-                            ? 'Price configured, purchases disabled'
+                            ? t('billing.configured')
                             : '—'}
                       </td>
                       <td className="px-3 py-3">
-                        {p.is_public ? 'Public' : 'Hidden'}
-                        {!p.is_active && ' · inactive'}
+                        {p.is_public ? t('billing.public') : t('billing.hidden')}
+                        {!p.is_active && ` · ${t('billing.inactive')}`}
                       </td>
                     </tr>
                   ))}
@@ -706,6 +725,7 @@ function BillingTab() {
 // --- audit ------------------------------------------------------------------------------------------------
 
 function AuditTab() {
+  const t = useT(adminMessages)
   const [action, setAction] = useState('')
   const [actor, setActor] = useState('')
   const [filters, setFilters] = useState<{ action?: string; actor?: string }>({})
@@ -715,8 +735,8 @@ function AuditTab() {
   return (
     <Card>
       <CardHeader
-        title="Audit log"
-        description="Security and administration events with truncated IP addresses. Who chooses to contribute to an organization's statistics is hidden here too."
+        title={t('audit.title')}
+        description={t('audit.description')}
       />
       <CardBody className="space-y-4">
         <form
@@ -728,15 +748,15 @@ function AuditTab() {
           className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
         >
           <TextField
-            label="Action starts with"
-            placeholder="e.g. auth. or billing."
+            label={t('audit.action')}
+            placeholder={t('audit.placeholder')}
             value={action}
             onChange={(e) => setAction(e.target.value)}
           />
-          <TextField label="Actor email" value={actor} onChange={(e) => setActor(e.target.value)} />
+          <TextField label={t('audit.actor')} value={actor} onChange={(e) => setActor(e.target.value)} />
           <Button type="submit">
             <Search className="h-4 w-4" aria-hidden="true" />
-            Filter
+            {t('audit.filter')}
           </Button>
         </form>
         {audit.isPending ? (
@@ -744,7 +764,7 @@ function AuditTab() {
         ) : audit.isError ? (
           <Alert tone="danger">{errorMessage(audit.error)}</Alert>
         ) : audit.data.items.length === 0 ? (
-          <p className="text-sm text-muted">No events match.</p>
+          <p className="text-sm text-muted">{t('audit.none')}</p>
         ) : (
           <ul className="divide-y divide-line rounded-xl border border-line">
             {audit.data.items.map((e) => (
@@ -757,10 +777,10 @@ function AuditTab() {
                   {e.actor_hidden ? (
                     <span className="inline-flex items-center gap-1">
                       <EyeOff className="h-3 w-3" aria-hidden="true" />
-                      Actor hidden (organisation contribution choice)
+                      {t('audit.hidden')}
                     </span>
                   ) : (
-                    (e.actor_email ?? 'System')
+                    (e.actor_email ?? t('audit.system'))
                   )}
                   {e.organization && ` · ${e.organization}`}
                   {e.ip_address && ` · ${e.ip_address}`}
@@ -781,6 +801,7 @@ function AuditTab() {
 // --- contact requests ------------------------------------------------------------------------------------
 
 function ContactTab() {
+  const t = useT(adminMessages)
   const queryClient = useQueryClient()
   const [openOnly, setOpenOnly] = useState(true)
   const contacts = useQuery({ queryKey: adminKeys.contacts(openOnly), queryFn: () => listContacts(openOnly) })
@@ -791,9 +812,9 @@ function ContactTab() {
   return (
     <Card>
       <CardHeader
-        title="Contact requests"
-        description="Messages from the website contact form, including Enterprise quote requests."
-        actions={<Checkbox label="Open only" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />}
+        title={t('contact.title')}
+        description={t('contact.description')}
+        actions={<Checkbox label={t('contact.openOnly')} checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />}
       />
       <CardBody>
         {contacts.isPending ? (
@@ -801,7 +822,7 @@ function ContactTab() {
         ) : contacts.isError ? (
           <Alert tone="danger">{errorMessage(contacts.error)}</Alert>
         ) : contacts.data.length === 0 ? (
-          <p className="text-sm text-muted">{openOnly ? 'No open requests.' : 'No requests yet.'}</p>
+          <p className="text-sm text-muted">{openOnly ? t('contact.noneOpen') : t('contact.none')}</p>
         ) : (
           <ul className="space-y-3">
             {contacts.data.map((c) => (
@@ -815,13 +836,13 @@ function ContactTab() {
                     {c.organization && <span className="text-muted"> · {c.organization}</span>}
                   </span>
                   <span className="flex items-center gap-2">
-                    <Badge tone={c.topic === 'SALES' ? 'cyan' : 'neutral'}>{c.topic.toLowerCase()}</Badge>
+                    <Badge tone={c.topic === 'SALES' ? 'cyan' : 'neutral'}>{c.topic in TOPICS ? t(`contact.topics.${c.topic as Topic}`) : c.topic.toLowerCase()}</Badge>
                     <span className="text-xs text-muted">{formatDateTime(c.created_at)}</span>
                   </span>
                 </div>
                 <p className="whitespace-pre-line text-ink/90">{c.message}</p>
                 {c.handled_at ? (
-                  <p className="text-xs text-muted">Handled {formatDateTime(c.handled_at)}</p>
+                  <p className="text-xs text-muted">{t('contact.handled', { date: formatDateTime(c.handled_at) })}</p>
                 ) : (
                   <Button
                     variant="secondary"
@@ -829,7 +850,7 @@ function ContactTab() {
                     loading={handled.isPending && handled.variables === c.id}
                     onClick={() => handled.mutate(c.id)}
                   >
-                    Mark as handled
+                    {t('contact.markHandled')}
                   </Button>
                 )}
               </li>
@@ -844,43 +865,44 @@ function ContactTab() {
 // --- page --------------------------------------------------------------------------------------------------
 
 export function AdminPage() {
+  const t = useT(adminMessages)
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const tabsId = useId()
   if (!user) return null
-  if (user.role !== 'SUPER_ADMIN') return <NotAvailable title="The administration area is not part of your account" />
-  const tab = (TABS.find((t) => t.id === params.get('tab'))?.id ?? 'overview') as Tab
+  if (user.role !== 'SUPER_ADMIN') return <NotAvailable title={t('page.notAvailable')} />
+  const tab = (TABS.find((item) => item.id === params.get('tab'))?.id ?? 'overview') as Tab
 
   return (
     <div className="space-y-6">
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 font-display text-2xl font-semibold sm:text-3xl">
           <ShieldAlert className="h-6 w-6 text-warning" aria-hidden="true" />
-          Platform administration
+          {t('page.title')}
         </h1>
-        <p className="text-muted">Accounts, organizations, plans and the audit log. Every change is recorded.</p>
+        <p className="text-muted">{t('page.subtitle')}</p>
       </header>
       <div
         role="tablist"
-        aria-label="Administration sections"
+        aria-label={t('page.sections')}
         className="flex gap-1 overflow-x-auto border-b border-line"
       >
-        {TABS.map((t) => (
+        {TABS.map((item) => (
           <button
-            key={t.id}
-            id={`${tabsId}-${t.id}`}
+            key={item.id}
+            id={`${tabsId}-${item.id}`}
             type="button"
             role="tab"
-            aria-selected={tab === t.id}
+            aria-selected={tab === item.id}
             aria-controls={`${tabsId}-panel`}
-            onClick={() => setParams({ tab: t.id }, { replace: true })}
+            onClick={() => setParams({ tab: item.id }, { replace: true })}
             className={cn(
               '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap',
-              tab === t.id ? 'border-cyan text-ink' : 'border-transparent text-muted hover:text-ink',
+              tab === item.id ? 'border-cyan text-ink' : 'border-transparent text-muted hover:text-ink',
             )}
           >
-            <t.icon className="h-4 w-4" aria-hidden="true" />
-            {t.label}
+            <item.icon className="h-4 w-4" aria-hidden="true" />
+            {t(`page.tabs.${item.id}`)}
           </button>
         ))}
       </div>

@@ -6,9 +6,11 @@ import { Link } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Field'
+import { Trans, useT } from '@/i18n'
 import { errorMessage } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 
+import { analysisMessages } from '../i18n'
 import {
   CONSENTS_QUERY_KEY,
   fetchConsents,
@@ -30,6 +32,7 @@ export function SaveSessionPanel({
   input: Omit<SaveInput, 'consent' | 'participantId'>
   participant?: MeasuredParticipant | null
 }) {
+  const t = useT(analysisMessages)
   const queryClient = useQueryClient()
   const [consent, setConsent] = useState(false)
   // Saving to a participant's record relies on the participant's own consent, not the professional's.
@@ -48,13 +51,16 @@ export function SaveSessionPanel({
 
   if (save.isSuccess) {
     return (
-      <Alert tone="success" title={participant ? `Saved to ${participant.code}'s record` : 'Saved to your history'}>
-        {failed ? 'The attempt was saved as failed, without a value. ' : ''}
+      <Alert
+        tone="success"
+        title={participant ? t('save.savedParticipant', { code: participant.code }) : t('save.savedMine')}
+      >
+        {failed ? `${t('save.savedFailed')} ` : ''}
         <Link
           to={participant ? `/app/participants/${participant.id}` : '/app'}
           className="font-medium text-cyan underline-offset-4 hover:underline"
         >
-          {participant ? 'Open the participant' : 'Open the dashboard'}
+          {participant ? t('save.openParticipant') : t('save.openDashboard')}
         </Link>
       </Alert>
     )
@@ -64,40 +70,45 @@ export function SaveSessionPanel({
     <div className="space-y-3 rounded-xl border border-line bg-canvas/50 p-4">
       <p className="flex items-center gap-2 text-sm font-medium">
         <Save className="h-4 w-4 text-cyan" aria-hidden="true" />
-        {participant ? `Save to ${participant.code}'s record (optional)` : 'Save to your history (optional)'}
+        {participant ? t('save.titleParticipant', { code: participant.code }) : t('save.titleMine')}
       </p>
       <p className="text-sm text-muted">
-        Only derived values are stored: the {input.algorithm} heart-rate result
-        {failed ? ' (saved as failed, without a value)' : ''}, its confidence and the quality of each analysis window
-        {input.variability ? ', plus the experimental pulse-rate variability and breathing results' : ''}. No video,
-        images, colour samples or individual beat times.
+        {t('save.stored', {
+          algorithm: input.algorithm,
+          failed: failed ? t('save.storedFailed') : '',
+          variability: input.variability ? t('save.storedVariability') : '',
+        })}
       </p>
       {participant ? (
         <p className="flex items-start gap-2 text-sm text-muted">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
           <span>
-            Saved to participant {participant.code}&apos;s record under their own consent
-            {participant.consentGrantedAt ? `, given on ${formatDateTime(participant.consentGrantedAt)}` : ''}.
+            {t('save.participantConsent', {
+              code: participant.code,
+              given: participant.consentGrantedAt
+                ? t('save.givenOn', { date: formatDateTime(participant.consentGrantedAt) })
+                : '',
+            })}
           </span>
         </p>
       ) : consents.isPending ? null : active ? (
         <p className="flex items-start gap-2 text-sm text-muted">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
           <span>
-            You consented to storing measurements
-            {grantedAt ? ` on ${formatDateTime(grantedAt)}` : ''}. You can withdraw this consent in{' '}
-            <Link to="/app/settings" className="text-cyan underline-offset-4 hover:underline">
-              Settings
-            </Link>
-            .
+            <Trans
+              text={t('save.consented', { on: grantedAt ? t('save.consentedOn', { date: formatDateTime(grantedAt) }) : '' })}
+              tags={{
+                link: (chunk) => (
+                  <Link to="/app/settings" className="text-cyan underline-offset-4 hover:underline">
+                    {chunk}
+                  </Link>
+                ),
+              }}
+            />
           </span>
         </p>
       ) : (
-        <Checkbox
-          checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
-          label="I consent to BioVascular Pulse AI storing these derived measurements in my account. I can withdraw this consent at any time in Settings, which also deletes my stored measurement history."
-        />
+        <Checkbox checked={consent} onChange={(e) => setConsent(e.target.checked)} label={t('save.consentLabel')} />
       )}
       {consents.isError && <Alert tone="danger">{errorMessage(consents.error)}</Alert>}
       {save.isError && <Alert tone="danger">{errorMessage(save.error)}</Alert>}
@@ -107,7 +118,7 @@ export function SaveSessionPanel({
         loading={save.isPending}
         onClick={() => save.mutate()}
       >
-        Save to history
+        {t('save.submit')}
       </Button>
     </div>
   )

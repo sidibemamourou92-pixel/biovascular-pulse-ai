@@ -56,15 +56,27 @@ export function isDefault(p: ResearchParameters): boolean {
   )
 }
 
-export function validateParameters(p: ResearchParameters): string | null {
+export type ParameterProblem =
+  | { code: 'range'; key: keyof ResearchParameters; lo: number; hi: number }
+  | { code: 'integer' }
+  | { code: 'band' }
+
+/** The first problem with a parameter set, as a code the interface can translate. */
+export function parameterProblem(p: ResearchParameters): ParameterProblem | null {
   for (const [key, [lo, hi]] of Object.entries(PARAMETER_LIMITS) as [keyof ResearchParameters, [number, number]][]) {
-    if (!Number.isFinite(p[key]) || p[key] < lo || p[key] > hi) {
-      return `${PARAMETER_LABELS[key]} must be between ${lo} and ${hi}.`
-    }
+    if (!Number.isFinite(p[key]) || p[key] < lo || p[key] > hi) return { code: 'range', key, lo, hi }
   }
-  if (!Number.isInteger(p.filterOrder)) return 'The filter order must be a whole number.'
-  if (p.bandLowHz >= p.bandHighHz) return 'The pass band must start below its end.'
+  if (!Number.isInteger(p.filterOrder)) return { code: 'integer' }
+  if (p.bandLowHz >= p.bandHighHz) return { code: 'band' }
   return null
+}
+
+/** English description of the first problem (see `parameterProblem`). */
+export function validateParameters(p: ResearchParameters): string | null {
+  const problem = parameterProblem(p)
+  if (!problem) return null
+  if (problem.code === 'range') return `${PARAMETER_LABELS[problem.key]} must be between ${problem.lo} and ${problem.hi}.`
+  return problem.code === 'integer' ? 'The filter order must be a whole number.' : 'The pass band must start below its end.'
 }
 
 export interface SpectrumSeries {

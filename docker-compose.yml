@@ -28,7 +28,7 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    environment:
+    environment: 
       POSTGRES_DB: ${POSTGRES_DB:-biovascular}
       POSTGRES_USER: ${POSTGRES_USER:-biovascular}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

@@ -6,27 +6,31 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, PasswordField, TextField } from '@/components/ui/Field'
 import { PasswordChecklist } from '@/components/ui/PasswordChecklist'
+import { Trans, useT } from '@/i18n'
 import { ApiError, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { isPasswordAcceptable } from '@/lib/password'
 import type { AccountType } from '@/types/api'
 
-const ACCOUNT_TYPES: { value: AccountType; label: string; description: string; icon: typeof UserIcon }[] = [
-  { value: 'PERSONAL', label: 'Personal', description: 'Track your own signals', icon: UserIcon },
-  { value: 'PROFESSIONAL', label: 'Professional', description: 'Work with participants', icon: Stethoscope },
-  { value: 'RESEARCH', label: 'Research', description: 'Scientific workspace', icon: FlaskConical },
-  { value: 'ENTERPRISE', label: 'Enterprise', description: 'Organization account', icon: Building2 },
-]
+import { authMessages } from './i18n'
+
+const ACCOUNT_TYPES = [
+  { value: 'PERSONAL', icon: UserIcon },
+  { value: 'PROFESSIONAL', icon: Stethoscope },
+  { value: 'RESEARCH', icon: FlaskConical },
+  { value: 'ENTERPRISE', icon: Building2 },
+] as const satisfies readonly { value: AccountType; icon: typeof UserIcon }[]
 
 type Errors = Partial<Record<'full_name' | 'email' | 'password' | 'organization_name' | 'accept_terms', string>>
 
 function initialType(param: string | null): AccountType {
-  return ACCOUNT_TYPES.some((t) => t.value === param) ? (param as AccountType) : 'PERSONAL'
+  return ACCOUNT_TYPES.some((type) => type.value === param) ? (param as AccountType) : 'PERSONAL'
 }
 
 export function RegisterPage() {
   const { register } = useAuth()
+  const t = useT(authMessages)
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const checklistId = useId()
@@ -46,18 +50,18 @@ export function RegisterPage() {
   const showOrg = accountType !== 'PERSONAL'
   const orgLabel =
     accountType === 'ENTERPRISE'
-      ? 'Organization name'
+      ? t('register.organizationName')
       : accountType === 'RESEARCH'
-        ? 'Institution or lab (optional)'
-        : 'Practice name (optional)'
+        ? t('register.institution')
+        : t('register.practice')
 
   function validate(): Errors {
     const next: Errors = {}
-    if (!fullName.trim()) next.full_name = 'Enter your full name.'
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = 'Enter a valid email address.'
-    if (!isPasswordAcceptable(password)) next.password = 'Choose a password that meets every requirement.'
-    if (orgRequired && !organizationName.trim()) next.organization_name = 'Enter your organization name.'
-    if (!acceptTerms) next.accept_terms = 'You must accept the Terms of Service and Privacy Policy.'
+    if (!fullName.trim()) next.full_name = t('register.errors.fullName')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = t('common.invalidEmail')
+    if (!isPasswordAcceptable(password)) next.password = t('common.weakPassword')
+    if (orgRequired && !organizationName.trim()) next.organization_name = t('register.errors.organization')
+    if (!acceptTerms) next.accept_terms = t('register.errors.terms')
     return next
   }
 
@@ -83,7 +87,7 @@ export function RegisterPage() {
     } catch (error) {
       const fieldErrors = error instanceof ApiError ? error.fieldErrors : {}
       if (error instanceof ApiError && error.code === 'email_taken') {
-        setErrors({ email: 'An account with this email already exists.' })
+        setErrors({ email: t('register.errors.emailTaken') })
       } else if (Object.keys(fieldErrors).some((key) => key !== '')) {
         setErrors(fieldErrors as Errors)
       } else {
@@ -98,16 +102,16 @@ export function RegisterPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-semibold">Create your account</h1>
-        <p className="text-muted">Start free. No payment details required.</p>
+        <h1 className="font-display text-3xl font-semibold">{t('register.title')}</h1>
+        <p className="text-muted">{t('register.subtitle')}</p>
       </div>
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         {formError && <Alert tone="danger">{formError}</Alert>}
 
         <fieldset>
-          <legend className="mb-2 text-sm font-medium text-ink">Account type</legend>
+          <legend className="mb-2 text-sm font-medium text-ink">{t('register.accountType')}</legend>
           <div className="grid grid-cols-2 gap-2">
-            {ACCOUNT_TYPES.map(({ value, label, description, icon: Icon }) => (
+            {ACCOUNT_TYPES.map(({ value, icon: Icon }) => (
               <label
                 key={value}
                 className={cn(
@@ -126,16 +130,16 @@ export function RegisterPage() {
                 />
                 <span className="flex items-center gap-2 text-sm font-semibold text-ink">
                   <Icon className={cn('h-4 w-4', accountType === value ? 'text-cyan' : 'text-muted')} />
-                  {label}
+                  {t(`register.types.${value}.label`)}
                 </span>
-                <span className="text-xs text-muted">{description}</span>
+                <span className="text-xs text-muted">{t(`register.types.${value}.description`)}</span>
               </label>
             ))}
           </div>
         </fieldset>
 
         <TextField
-          label="Full name"
+          label={t('register.fullName')}
           autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
@@ -143,7 +147,7 @@ export function RegisterPage() {
           required
         />
         <TextField
-          label="Email"
+          label={t('common.email')}
           type="email"
           autoComplete="email"
           inputMode="email"
@@ -160,20 +164,20 @@ export function RegisterPage() {
             onChange={(e) => setOrganizationName(e.target.value)}
             error={errors.organization_name}
             required={orgRequired}
-            hint={orgRequired ? 'You will be the administrator of this organization.' : undefined}
+            hint={orgRequired ? t('register.orgAdminHint') : undefined}
           />
         )}
         {accountType === 'PROFESSIONAL' && (
           <TextField
-            label="Profession (optional)"
-            placeholder="e.g. Physiotherapist, sports scientist"
+            label={t('register.profession')}
+            placeholder={t('register.professionPlaceholder')}
             value={profession}
             onChange={(e) => setProfession(e.target.value)}
           />
         )}
         <div className="space-y-2">
           <PasswordField
-            label="Password"
+            label={t('common.password')}
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -188,27 +192,31 @@ export function RegisterPage() {
           onChange={(e) => setAcceptTerms(e.target.checked)}
           error={errors.accept_terms}
           label={
-            <>
-              I accept the{' '}
-              <Link to="/legal/terms" target="_blank" className="text-cyan hover:underline">
-                Terms of Service
-              </Link>{' '}
-              and{' '}
-              <Link to="/legal/privacy" target="_blank" className="text-cyan hover:underline">
-                Privacy Policy
-              </Link>
-              , and understand this is a wellness and research platform — not a medical device.
-            </>
+            <Trans
+              text={t('register.terms')}
+              tags={{
+                terms: (chunk) => (
+                  <Link to="/legal/terms" target="_blank" className="text-cyan hover:underline">
+                    {chunk}
+                  </Link>
+                ),
+                privacy: (chunk) => (
+                  <Link to="/legal/privacy" target="_blank" className="text-cyan hover:underline">
+                    {chunk}
+                  </Link>
+                ),
+              }}
+            />
           }
         />
         <Button type="submit" size="lg" className="w-full" loading={submitting}>
-          Create account
+          {t('register.submit')}
         </Button>
       </form>
       <p className="text-center text-sm text-muted">
-        Already have an account?{' '}
+        {t('register.haveAccount')}{' '}
         <Link to="/login" className="font-medium text-cyan hover:underline">
-          Sign in
+          {t('common.signIn')}
         </Link>
       </p>
     </div>

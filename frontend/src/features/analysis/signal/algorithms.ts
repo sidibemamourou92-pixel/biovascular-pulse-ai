@@ -158,8 +158,9 @@ export const pos: RppgAlgorithm = {
 
 // -------------------------------------------------------------------- ICA
 
-export const ICA_MAX_ITER = 200
-export const ICA_TOL = 1e-6
+export const ICA_MAX_ITER = 500
+/** Per-component convergence: 1 − |cos| between successive unmixing vectors. */
+export const ICA_TOL = 1e-12
 /**
  * A channel varying by less than this fraction of its mean carries no
  * information (floating-point residue after detrending); normalising it would
@@ -167,8 +168,11 @@ export const ICA_TOL = 1e-6
  */
 export const ICA_MIN_RELATIVE_STD = 1e-9
 
-/** Deterministic FastICA (tanh, symmetric decorrelation, ZCA whitening, identity init). */
-export function fastica(x: Float64Array[]): { sources: Float64Array[]; iterations: number } {
+/**
+ * Deterministic FastICA (tanh, symmetric decorrelation, ZCA whitening, identity init).
+ * `change` is, per component, the last 1 − |cos| between successive unmixing vectors.
+ */
+export function fastica(x: Float64Array[]): { sources: Float64Array[]; iterations: number; change: number[] } {
   const m = x.length
   const n = x[0].length
   const cov: Matrix = Array.from({ length: m }, (_, i) =>
@@ -192,6 +196,7 @@ export function fastica(x: Float64Array[]): { sources: Float64Array[]; iteration
 
   let w: Matrix = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => (i === j ? 1 : 0)))
   let iterations: number
+  let change = new Array<number>(m).fill(Infinity)
   for (iterations = 1; iterations <= ICA_MAX_ITER; iterations++) {
     const next: Matrix = Array.from({ length: m }, () => new Array<number>(m).fill(0))
     for (let i = 0; i < m; i++) {
@@ -210,14 +215,13 @@ export function fastica(x: Float64Array[]): { sources: Float64Array[]; iteration
     const decorrelate = invSqrtSymmetric(matMul(next, transpose(next)))
     if (!decorrelate) throw new SignalValidationError('degenerate', 'ICA did not converge to a valid unmixing matrix.')
     const wNew = matMul(decorrelate, next)
-    let limit = 0
-    for (let i = 0; i < m; i++) {
+    change = wNew.map((row, i) => {
       let dot = 0
-      for (let j = 0; j < m; j++) dot += wNew[i][j] * w[i][j]
-      limit = Math.max(limit, Math.abs(Math.abs(dot) - 1))
-    }
+      for (let j = 0; j < m; j++) dot += row[j] * w[i][j]
+      return Math.abs(Math.abs(dot) - 1)
+    })
     w = wNew
-    if (limit < ICA_TOL) break
+    if (Math.max(...change) < ICA_TOL) break
   }
   iterations = Math.min(iterations, ICA_MAX_ITER)
   const sources = w.map((row) => {
@@ -229,7 +233,7 @@ export function fastica(x: Float64Array[]): { sources: Float64Array[]; iteration
     }
     return out
   })
-  return { sources, iterations }
+  return { sources, iterations, change }
 }
 
 /** Largest in-band periodogram bin divided by total non-DC power (numpy.fft.rfft bins). */
@@ -288,10 +292,16 @@ export const ica: RppgAlgorithm = {
       // Constant input: there is no signal to separate.
       return { signal: new Float64Array(n), validStart: 0, validStop: n }
     }
-    const { sources } = fastica(rows)
+    const { sources, change } = fastica(rows)
     const scores = sources.map((s) => bandPeakProminence(s, fs, band))
     let best = 0
     for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i
+    if (!(change[best] < ICA_TOL)) {
+      throw new SignalValidationError(
+        'not_converged',
+        'ICA did not converge for the pulse component, so its output would not be reproducible.',
+      )
+    }
     return { signal: validateOutput(sources[best], n), validStart: 0, validStop: n }
   },
 }

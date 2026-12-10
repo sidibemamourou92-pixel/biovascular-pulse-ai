@@ -86,11 +86,24 @@ describe('preprocessing matches the reference engine', () => {
 describe('algorithms match the reference engine', () => {
   const uniform = columns(reference.uniform.rgb)
   it.each(Object.keys(reference.algorithms) as AlgorithmId[])('%s', (id) => {
-    const expected = reference.algorithms[id as keyof typeof reference.algorithms]
+    const expected = reference.algorithms[id as keyof typeof reference.algorithms] as
+      | { signal: number[]; valid: [number, number] }
+      | { error: string }
+    if ('error' in expected) {
+      // Both engines must refuse the same input (e.g. ICA without a converged pulse component).
+      expect(() => ALGORITHMS[id].extract(uniform, FS, BAND)).toThrow(
+        expect.objectContaining({ code: expected.error }) as unknown as Error,
+      )
+      return
+    }
     const out = ALGORITHMS[id].extract(uniform, FS, BAND)
     expect([out.validStart, out.validStop]).toEqual(expected.valid)
     // ICA is iterative; its convergence tolerance bounds the agreement.
     expect(relError(out.signal, expected.signal)).toBeLessThan(id === 'ICA' ? 1e-8 : 1e-12)
+  })
+
+  it('exercises the ICA refusal path', () => {
+    expect(reference.algorithms.ICA).toEqual({ error: 'not_converged' })
   })
 })
 

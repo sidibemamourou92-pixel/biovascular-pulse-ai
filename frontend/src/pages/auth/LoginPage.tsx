@@ -4,11 +4,15 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { PasswordField, TextField } from '@/components/ui/Field'
+import { useT } from '@/i18n'
 import { errorMessage } from '@/lib/api'
-import { useAuth } from '@/lib/auth'
+import { isSafeReturnPath, useAuth } from '@/lib/auth'
+
+import { authMessages } from './i18n'
 
 export function LoginPage() {
   const { login } = useAuth()
+  const t = useT(authMessages)
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
@@ -20,8 +24,8 @@ export function LoginPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     const nextErrors: typeof errors = {}
-    if (!email.trim()) nextErrors.email = 'Enter your email address.'
-    if (!password) nextErrors.password = 'Enter your password.'
+    if (!email.trim()) nextErrors.email = t('login.emailRequired')
+    if (!password) nextErrors.password = t('login.passwordRequired')
     setErrors(nextErrors)
     setFormError(null)
     if (Object.keys(nextErrors).length) return
@@ -30,7 +34,7 @@ export function LoginPage() {
     try {
       await login(email.trim(), password)
       const from = (location.state as { from?: string } | null)?.from
-      navigate(from && from.startsWith('/app') ? from : '/app', { replace: true })
+      navigate(from && isSafeReturnPath(from) ? from : '/app', { replace: true })
     } catch (error) {
       setFormError(errorMessage(error))
     } finally {
@@ -41,13 +45,13 @@ export function LoginPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-semibold">Welcome back</h1>
-        <p className="text-muted">Sign in to your BioVascular Pulse AI account.</p>
+        <h1 className="font-display text-3xl font-semibold">{t('login.title')}</h1>
+        <p className="text-muted">{t('login.subtitle')}</p>
       </div>
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         {formError && <Alert tone="danger">{formError}</Alert>}
         <TextField
-          label="Email"
+          label={t('common.email')}
           type="email"
           autoComplete="email"
           inputMode="email"
@@ -57,7 +61,7 @@ export function LoginPage() {
           required
         />
         <PasswordField
-          label="Password"
+          label={t('common.password')}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -65,18 +69,18 @@ export function LoginPage() {
           required
           labelAction={
             <Link to="/forgot-password" className="text-sm text-cyan hover:underline">
-              Forgot password?
+              {t('login.forgot')}
             </Link>
           }
         />
         <Button type="submit" size="lg" className="w-full" loading={submitting}>
-          Sign in
+          {t('common.signIn')}
         </Button>
       </form>
       <p className="text-center text-sm text-muted">
-        New to BioVascular Pulse AI?{' '}
+        {t('login.newHere')}{' '}
         <Link to="/register" className="font-medium text-cyan hover:underline">
-          Create a free account
+          {t('login.createAccount')}
         </Link>
       </p>
     </div>

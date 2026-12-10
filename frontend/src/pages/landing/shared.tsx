@@ -2,7 +2,10 @@ import { CheckCircle2, Eye, FlaskConical, Hammer } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Badge } from '@/components/ui/Badge'
+import { useT } from '@/i18n'
 import { cn } from '@/lib/cn'
+
+import { landingMessages } from './i18n'
 
 export function Section({
   id,
@@ -50,11 +53,12 @@ export type Availability = 'available' | 'preview' | 'in-development' | 'experim
 
 /** Honest product-status labels: nothing on the site implies a capability that is not live. */
 export function AvailabilityBadge({ status }: { status: Availability }) {
+  const t = useT(landingMessages)
   if (status === 'available') {
     return (
       <Badge tone="green">
         <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-        Available
+        {t('availability.available')}
       </Badge>
     )
   }
@@ -62,7 +66,7 @@ export function AvailabilityBadge({ status }: { status: Availability }) {
     return (
       <Badge tone="cyan">
         <Eye className="h-3 w-3" aria-hidden="true" />
-        Preview
+        {t('availability.preview')}
       </Badge>
     )
   }
@@ -70,14 +74,14 @@ export function AvailabilityBadge({ status }: { status: Availability }) {
     return (
       <Badge tone="warning">
         <FlaskConical className="h-3 w-3" aria-hidden="true" />
-        Experimental · in development
+        {t('availability.experimental')}
       </Badge>
     )
   }
   return (
     <Badge tone="neutral">
       <Hammer className="h-3 w-3" aria-hidden="true" />
-      In development
+      {t('availability.inDevelopment')}
     </Badge>
   )
 }

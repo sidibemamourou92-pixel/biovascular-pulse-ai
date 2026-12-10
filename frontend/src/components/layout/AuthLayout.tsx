@@ -3,13 +3,17 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router'
 
 import { Logo } from '@/components/brand/Logo'
 import { PageLoader } from '@/components/ui/Spinner'
-import { useAuth } from '@/lib/auth'
+import { Trans, useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
+import { isSafeReturnPath, useAuth } from '@/lib/auth'
+
+import { LanguageSelect } from './LanguageSelect'
 
 const POINTS = [
-  { icon: EyeOff, title: 'Video stays on your device', text: 'Signal analysis runs in your browser by default.' },
-  { icon: ShieldCheck, title: 'Consent first', text: 'Derived measurements are only stored with your consent.' },
-  { icon: Lock, title: 'You stay in control', text: 'Export or permanently delete your data at any time.' },
-]
+  { icon: EyeOff, title: 'authLayout.videoTitle', text: 'authLayout.videoText' },
+  { icon: ShieldCheck, title: 'authLayout.consentTitle', text: 'authLayout.consentText' },
+  { icon: Lock, title: 'authLayout.controlTitle', text: 'authLayout.controlText' },
+] as const
 
 /** Routes that only make sense when signed out (login, register). */
 export function GuestOnly() {
@@ -18,15 +22,16 @@ export function GuestOnly() {
   if (status === 'loading') return <PageLoader />
   if (status === 'authenticated') {
     const from = (location.state as { from?: string } | null)?.from
-    return <Navigate to={from && from.startsWith('/app') ? from : '/app'} replace />
+    return <Navigate to={from && isSafeReturnPath(from) ? from : '/app'} replace />
   }
   return <Outlet />
 }
 
 export function AuthLayout() {
+  const t = useT(commonMessages)
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <aside className="relative hidden overflow-hidden border-r border-line bg-surface lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <aside className="relative hidden overflow-hidden border-e border-line bg-surface lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="bg-grid pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_top_left,black,transparent_70%)]" />
         <div
           className="pointer-events-none absolute -top-40 -left-40 h-[28rem] w-[28rem] rounded-full bg-cyan/10 blur-3xl"
@@ -37,7 +42,10 @@ export function AuthLayout() {
         </Link>
         <div className="relative max-w-md space-y-8">
           <h2 className="font-display text-3xl leading-tight font-semibold">
-            Contactless <span className="text-gradient">physiological intelligence</span>, built on privacy.
+            <Trans
+              text={t('authLayout.headline')}
+              tags={{ em: (chunk) => <span className="text-gradient">{chunk}</span> }}
+            />
           </h2>
           <ul className="space-y-5">
             {POINTS.map(({ icon: Icon, title, text }) => (
@@ -46,21 +54,22 @@ export function AuthLayout() {
                   <Icon className="h-4 w-4 text-cyan" aria-hidden="true" />
                 </span>
                 <span>
-                  <span className="block font-medium text-ink">{title}</span>
-                  <span className="block text-sm text-muted">{text}</span>
+                  <span className="block font-medium text-ink">{t(title)}</span>
+                  <span className="block text-sm text-muted">{t(text)}</span>
                 </span>
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-muted">
-          Wellness and research platform — not a medical device.
-        </p>
+        <p className="relative text-xs text-muted">{t('disclaimer.short')}</p>
       </aside>
       <main className="flex flex-col px-4 py-8 sm:px-8">
-        <Link to="/" className="mb-8 w-fit rounded-lg lg:hidden">
-          <Logo />
-        </Link>
+        <div className="mb-8 flex items-center justify-between gap-3 lg:justify-end">
+          <Link to="/" className="w-fit rounded-lg lg:hidden">
+            <Logo />
+          </Link>
+          <LanguageSelect />
+        </div>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
           <Outlet />
         </div>

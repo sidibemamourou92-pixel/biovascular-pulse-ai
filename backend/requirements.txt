@@ -14,3 +14,7 @@ redis==8.1.0
 # Signal processing (rPPG reference engine)
 numpy==2.5.4
 scipy==1.18.1
+# Branded PDF reports
+reportlab==5.1.0
+pillow==13.0.0
+charset-normalizer==3.5.2

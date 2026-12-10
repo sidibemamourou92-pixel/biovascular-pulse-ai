@@ -3,11 +3,13 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
+import { useT } from '@/i18n'
 import { cn } from '@/lib/cn'
 
 import type { CaptureController, CaptureSnapshot } from '../controller'
+import { analysisMessages, readinessGuidance } from '../i18n'
 import { clearOverlay, drawOverlay } from '../overlay'
-import type { PositionStatus, Readiness } from '../quality'
+import type { PositionStatus } from '../quality'
 import { PermissionHelp } from './PermissionHelp'
 
 function formatClock(ms: number): string {
@@ -15,18 +17,11 @@ function formatClock(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-const GUIDE_STYLE: Record<'good' | 'adjust' | 'searching', { stroke: string; dash: boolean; label: string }> = {
-  good: { stroke: '#20D6A1', dash: false, label: 'Face in position' },
-  adjust: { stroke: '#FFB547', dash: true, label: 'Adjust position' },
-  searching: { stroke: 'rgba(255,255,255,0.55)', dash: true, label: 'Looking for a face' },
-}
-
-/** The live problem takes priority; otherwise describe what the phase expects. */
-function phaseGuidance(phase: CaptureSnapshot['phase'], readiness: Readiness): string {
-  if (phase === 'recording') return readiness.ready ? 'Acquisition in progress. Keep still and breathe normally.' : readiness.guidance
-  if (phase === 'finished') return 'Session complete. Review the result below or run again.'
-  return readiness.guidance
-}
+const GUIDE_STYLE = {
+  good: { stroke: '#20D6A1', dash: false, label: 'stage.guideGood' },
+  adjust: { stroke: '#FFB547', dash: true, label: 'stage.guideAdjust' },
+  searching: { stroke: 'rgba(255,255,255,0.55)', dash: true, label: 'stage.guideSearching' },
+} as const
 
 function guideState(status: PositionStatus | undefined): keyof typeof GUIDE_STYLE {
   if (!status || status === 'no-face') return 'searching'
@@ -50,6 +45,7 @@ export function CameraStage({
   onEnable: () => void
   permissionBlocked: boolean
 }) {
+  const t = useT(analysisMessages)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [aspect, setAspect] = useState(4 / 3)
   const optionsRef = useRef({ showLandmarks, showRois })
@@ -75,10 +71,19 @@ export function CameraStage({
   const guideKey = guideState(live?.assessments.position.status)
   const guide = GUIDE_STYLE[guideKey]
 
+  /** The live problem takes priority; otherwise describe what the phase expects. */
+  const guidance = () => {
+    if (!live) return ''
+    if (phase === 'recording' && live.readiness.ready) return t('stage.recordingGuidance')
+    if (phase === 'finished') return t('stage.finishedGuidance')
+    return readinessGuidance(live.readiness, live.assessments)
+  }
+
   return (
     <div
       className="relative w-full overflow-hidden rounded-2xl border border-line bg-black"
       style={{ aspectRatio: aspect }}
+      dir="ltr"
     >
       {/* Mirrored like a mirror; the overlay is mirrored with the video. */}
       <div className={cn('absolute inset-0 -scale-x-100', !streaming && 'invisible')}>
@@ -87,7 +92,7 @@ export function CameraStage({
           className="h-full w-full object-contain"
           muted
           playsInline
-          aria-label="Live camera preview (not recorded)"
+          aria-label={t('stage.preview')}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
             if (v.videoWidth && v.videoHeight) setAspect(v.videoWidth / v.videoHeight)
@@ -123,12 +128,12 @@ export function CameraStage({
               ) : (
                 <ScanFace className="h-3.5 w-3.5 text-warning" aria-hidden="true" />
               )}
-              {guide.label}
+              {t(guide.label)}
             </span>
             {/* On phones this would cover the forehead; it is shown below the video instead. */}
             <span className="glass hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-muted sm:inline-flex">
               <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-              Not recorded · stays on this device
+              {t('page.notRecorded')}
             </span>
           </div>
           {phase === 'recording' && recording && (
@@ -143,20 +148,19 @@ export function CameraStage({
             <p
               className="glass absolute inset-x-2 bottom-2 rounded-xl px-3 py-2 text-center text-xs font-medium sm:inset-x-3 sm:bottom-3 sm:px-4 sm:py-2.5 sm:text-sm"
               aria-live="polite"
+              dir="auto"
             >
-              {phaseGuidance(phase, live.readiness)}
+              {guidance()}
             </p>
           )}
         </>
       )}
 
       {!streaming && (
-        <div className="absolute inset-0 flex items-center justify-center bg-surface p-6">
+        <div className="absolute inset-0 flex items-center justify-center bg-surface p-6" dir="auto">
           {phase === 'starting' ? (
             <div className="text-cyan">
-              <Spinner
-                label={startingStep === 'engine' ? 'Loading face tracking (first time only)…' : 'Starting camera…'}
-              />
+              <Spinner label={startingStep === 'engine' ? t('stage.loadingEngine') : t('stage.startingCamera')} />
             </div>
           ) : phase === 'error' && error ? (
             <PermissionHelp error={error} onRetry={onEnable} />
@@ -166,17 +170,13 @@ export function CameraStage({
                 <Camera className="h-6 w-6 text-cyan" aria-hidden="true" />
               </span>
               <div className="space-y-1">
-                <p className="font-display text-lg font-semibold">Your camera is off</p>
-                <p className="text-sm text-muted">
-                  Video is analysed in this browser and is never recorded or uploaded.
-                </p>
+                <p className="font-display text-lg font-semibold">{t('stage.offTitle')}</p>
+                <p className="text-sm text-muted">{t('stage.offText')}</p>
               </div>
-              {permissionBlocked && (
-                <p className="text-sm text-warning">Camera access is currently blocked for this site.</p>
-              )}
+              {permissionBlocked && <p className="text-sm text-warning">{t('stage.blocked')}</p>}
               <Button onClick={onEnable}>
                 <Camera className="h-4 w-4" aria-hidden="true" />
-                Enable camera
+                {t('stage.enable')}
               </Button>
             </div>
           )}

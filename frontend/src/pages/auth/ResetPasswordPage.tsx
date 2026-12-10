@@ -6,11 +6,15 @@ import { Alert } from '@/components/ui/Alert'
 import { Button, buttonClasses } from '@/components/ui/Button'
 import { PasswordField } from '@/components/ui/Field'
 import { PasswordChecklist } from '@/components/ui/PasswordChecklist'
+import { useT } from '@/i18n'
 import { api, errorMessage } from '@/lib/api'
 import { isPasswordAcceptable } from '@/lib/password'
 import type { MessageResponse } from '@/types/api'
 
+import { authMessages } from './i18n'
+
 export function ResetPasswordPage() {
+  const t = useT(authMessages)
   const [params] = useSearchParams()
   const token = params.get('token') ?? ''
   const checklistId = useId()
@@ -24,11 +28,11 @@ export function ResetPasswordPage() {
   if (!token) {
     return (
       <div className="space-y-6">
-        <Alert tone="danger" title="Invalid reset link">
-          This page must be opened from the link in your password reset email.
+        <Alert tone="danger" title={t('reset.invalidTitle')}>
+          {t('reset.invalidText')}
         </Alert>
         <Link to="/forgot-password" className={buttonClasses('secondary', 'md', 'w-full')}>
-          Request a new link
+          {t('reset.requestNew')}
         </Link>
       </div>
     )
@@ -39,11 +43,11 @@ export function ResetPasswordPage() {
       <div className="space-y-6 text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-green" aria-hidden="true" />
         <div className="space-y-2">
-          <h1 className="font-display text-2xl font-semibold">Password updated</h1>
-          <p className="text-muted">For your security, all sessions were signed out. Sign in with your new password.</p>
+          <h1 className="font-display text-2xl font-semibold">{t('reset.doneTitle')}</h1>
+          <p className="text-muted">{t('reset.doneText')}</p>
         </div>
         <Link to="/login" className={buttonClasses('primary', 'lg', 'w-full')}>
-          Sign in
+          {t('common.signIn')}
         </Link>
       </div>
     )
@@ -52,8 +56,8 @@ export function ResetPasswordPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     const next: typeof errors = {}
-    if (!isPasswordAcceptable(password)) next.password = 'Choose a password that meets every requirement.'
-    if (confirm !== password) next.confirm = 'Passwords do not match.'
+    if (!isPasswordAcceptable(password)) next.password = t('common.weakPassword')
+    if (confirm !== password) next.confirm = t('reset.mismatch')
     setErrors(next)
     setFormError(null)
     if (Object.keys(next).length) return
@@ -71,8 +75,8 @@ export function ResetPasswordPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-semibold">Choose a new password</h1>
-        <p className="text-muted">Your new password will sign out every active session.</p>
+        <h1 className="font-display text-3xl font-semibold">{t('reset.title')}</h1>
+        <p className="text-muted">{t('reset.subtitle')}</p>
       </div>
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         {formError && (
@@ -80,7 +84,7 @@ export function ResetPasswordPage() {
             tone="danger"
             action={
               <Link to="/forgot-password" className="text-sm font-medium text-cyan hover:underline">
-                New link
+                {t('reset.newLink')}
               </Link>
             }
           >
@@ -89,7 +93,7 @@ export function ResetPasswordPage() {
         )}
         <div className="space-y-2">
           <PasswordField
-            label="New password"
+            label={t('reset.newPassword')}
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -100,7 +104,7 @@ export function ResetPasswordPage() {
           <PasswordChecklist password={password} id={checklistId} />
         </div>
         <PasswordField
-          label="Confirm new password"
+          label={t('reset.confirm')}
           autoComplete="new-password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
@@ -108,7 +112,7 @@ export function ResetPasswordPage() {
           required
         />
         <Button type="submit" size="lg" className="w-full" loading={submitting}>
-          Update password
+          {t('reset.submit')}
         </Button>
       </form>
     </div>

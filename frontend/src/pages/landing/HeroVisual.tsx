@@ -4,6 +4,10 @@
  * labelled as an illustration and contains no physiological values.
  */
 
+import { useT } from '@/i18n'
+
+import { landingMessages } from './i18n'
+
 function pulseWavePath(cycles: number, width: number, baseline: number, amplitude: number): string {
   const w = width / cycles
   let d = `M0 ${baseline}`
@@ -24,21 +28,20 @@ const FACE_LANDMARKS = Array.from({ length: 28 }, (_, i) => {
 })
 
 export function HeroVisual() {
+  const t = useT(landingMessages)
   const wave = pulseWavePath(5, 600, 44, 30)
   return (
     <figure className="glass relative overflow-hidden rounded-3xl p-5 shadow-[0_30px_80px_-30px_rgb(0_212_255/0.35)] sm:p-6">
       <div className="flex items-center justify-between gap-3 text-xs">
         <span className="flex items-center gap-2 font-medium text-ink">
           <span className="h-2 w-2 rounded-full bg-cyan" aria-hidden="true" />
-          Signal extraction concept
+          {t('visual.concept')}
         </span>
-        <span className="rounded-full border border-line-strong px-2 py-0.5 text-muted">Illustration</span>
+        <span className="rounded-full border border-line-strong px-2 py-0.5 text-muted">{t('visual.illustration')}</span>
       </div>
 
       <svg viewBox="0 0 400 320" className="mt-4 w-full" role="img" aria-labelledby="hero-visual-title">
-        <title id="hero-visual-title">
-          Illustration of a face inside a positioning frame with forehead and cheek skin regions highlighted
-        </title>
+        <title id="hero-visual-title">{t('visual.svgTitle')}</title>
         <defs>
           <linearGradient id="roi" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#00D4FF" stopOpacity="0.32" />
@@ -74,13 +77,13 @@ export function HeroVisual() {
         </g>
         <g fill="#FFFFFF" fontSize="11" fontFamily="Inter Variable, sans-serif" opacity="0.85">
           <text x="200" y="42" textAnchor="middle">
-            forehead ROI
+            {t('visual.forehead')}
           </text>
           <text x="58" y="190" textAnchor="middle">
-            cheek ROI
+            {t('visual.cheek')}
           </text>
           <text x="342" y="190" textAnchor="middle">
-            cheek ROI
+            {t('visual.cheek')}
           </text>
         </g>
         {/* Leader lines from labels to the regions they name */}
@@ -91,8 +94,8 @@ export function HeroVisual() {
 
       <div className="mt-2 rounded-2xl border border-line bg-canvas/60 p-3">
         <div className="mb-1 flex items-center justify-between text-xs text-muted">
-          <span>Stylised rPPG waveform</span>
-          <span>no real data</span>
+          <span>{t('visual.waveform')}</span>
+          <span>{t('visual.noData')}</span>
         </div>
         <svg viewBox="0 0 600 56" className="h-14 w-full" preserveAspectRatio="none" aria-hidden="true">
           <path d={wave} fill="none" stroke="#1E3553" strokeWidth="2" />
@@ -107,9 +110,7 @@ export function HeroVisual() {
           />
         </svg>
       </div>
-      <figcaption className="mt-3 text-xs text-muted">
-        Illustrative visualization only — not a real measurement.
-      </figcaption>
+      <figcaption className="mt-3 text-xs text-muted">{t('visual.caption')}</figcaption>
     </figure>
   )
 }

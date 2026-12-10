@@ -12,6 +12,8 @@ import {
   type TooltipContentProps,
 } from 'recharts'
 
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
 import { formatCalendarDate, formatNumber } from '@/lib/format'
 import type { DailyMetricPoint } from '@/types/api'
 
@@ -27,6 +29,7 @@ interface Row extends DailyMetricPoint {
 }
 
 function TrendTooltip({ active, payload }: TooltipContentProps<number, string>) {
+  const t = useT(commonMessages)
   if (!active || !payload?.length) return null
   const row = payload[0].payload as Row
   return (
@@ -35,17 +38,18 @@ function TrendTooltip({ active, payload }: TooltipContentProps<number, string>) 
       <p className="mt-1 flex items-center gap-2">
         <span className="h-0.5 w-3 rounded-full" style={{ background: SERIES }} aria-hidden="true" />
         <span className="font-semibold text-ink">{formatNumber(row.mean, 1)} bpm</span>
-        <span className="text-muted">daily mean</span>
+        <span className="text-muted">{t('trend.dailyMean')}</span>
       </p>
-      <p className="mt-0.5 pl-5 text-xs text-muted">
-        Range {formatNumber(row.min, 0)}–{formatNumber(row.max, 0)} bpm · {row.sessions}{' '}
-        {row.sessions === 1 ? 'session' : 'sessions'}
+      <p className="mt-0.5 ps-5 text-xs text-muted">
+        {t('trend.range', { min: formatNumber(row.min, 0), max: formatNumber(row.max, 0) })} ·{' '}
+        {t('trend.sessions', { count: row.sessions })}
       </p>
     </div>
   )
 }
 
 export function HeartRateTrend({ points }: { points: DailyMetricPoint[] }) {
+  const t = useT(commonMessages)
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const rows: Row[] = points.map((p) => ({ ...p, range: [p.min, p.max] }))
 
@@ -59,11 +63,11 @@ export function HeartRateTrend({ points }: { points: DailyMetricPoint[] }) {
           aria-pressed={view === 'table'}
         >
           {view === 'chart' ? <Table2 className="h-3.5 w-3.5" /> : <BarChart3 className="h-3.5 w-3.5" />}
-          {view === 'chart' ? 'Show as table' : 'Show as chart'}
+          {view === 'chart' ? t('trend.showTable') : t('trend.showChart')}
         </button>
       </div>
       {view === 'chart' ? (
-        <figure aria-label="Daily heart rate chart" className="h-64 w-full sm:h-72">
+        <figure aria-label={t('trend.chartLabel')} className="h-64 w-full sm:h-72">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={rows} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
               <CartesianGrid stroke={GRID} strokeWidth={1} vertical={false} />
@@ -114,24 +118,24 @@ export function HeartRateTrend({ points }: { points: DailyMetricPoint[] }) {
       ) : (
         <div className="max-h-72 overflow-y-auto rounded-xl border border-line">
           <table className="w-full text-sm">
-            <caption className="sr-only">Daily heart rate summary</caption>
-            <thead className="sticky top-0 bg-raised text-left text-xs text-muted">
+            <caption className="sr-only">{t('trend.tableCaption')}</caption>
+            <thead className="sticky top-0 bg-raised text-start text-xs text-muted">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">Date</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Mean (bpm)</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Min</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Max</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Sessions</th>
+                <th scope="col" className="px-3 py-2 font-medium">{t('trend.date')}</th>
+                <th scope="col" className="px-3 py-2 text-end font-medium">{t('trend.mean')}</th>
+                <th scope="col" className="px-3 py-2 text-end font-medium">{t('trend.min')}</th>
+                <th scope="col" className="px-3 py-2 text-end font-medium">{t('trend.max')}</th>
+                <th scope="col" className="px-3 py-2 text-end font-medium">{t('trend.sessionsColumn')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line tabular-nums">
               {points.map((p) => (
                 <tr key={p.date}>
                   <td className="px-3 py-2">{formatCalendarDate(p.date, 'medium')}</td>
-                  <td className="px-3 py-2 text-right">{formatNumber(p.mean, 1)}</td>
-                  <td className="px-3 py-2 text-right text-muted">{formatNumber(p.min, 0)}</td>
-                  <td className="px-3 py-2 text-right text-muted">{formatNumber(p.max, 0)}</td>
-                  <td className="px-3 py-2 text-right text-muted">{p.sessions}</td>
+                  <td className="px-3 py-2 text-end">{formatNumber(p.mean, 1)}</td>
+                  <td className="px-3 py-2 text-end text-muted">{formatNumber(p.min, 0)}</td>
+                  <td className="px-3 py-2 text-end text-muted">{formatNumber(p.max, 0)}</td>
+                  <td className="px-3 py-2 text-end text-muted">{p.sessions}</td>
                 </tr>
               ))}
             </tbody>

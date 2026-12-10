@@ -137,14 +137,17 @@ describe('Dashboard', () => {
       latest_session: {
         ...syntheticSession,
         status: 'FAILED',
-        failure_reason: 'Too much movement',
+        failure_reason: 'excessive_motion',
         heart_rate: null,
         measurements: [],
         quality: null,
       },
     })
     renderRoute('/app')
-    expect(await screen.findAllByText('Latest session failed: Too much movement.')).toHaveLength(3)
+    // Stored reason codes are shown as readable text.
+    expect(
+      await screen.findAllByText('Latest session failed: Too much movement during the recording.'),
+    ).toHaveLength(3)
   })
 
   it('refetches the summary when the date range changes', async () => {

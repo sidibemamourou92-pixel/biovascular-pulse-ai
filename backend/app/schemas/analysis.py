@@ -22,7 +22,9 @@ Colour = Annotated[list[Annotated[float, Field(allow_inf_nan=False, ge=0, le=255
 Pair = Annotated[list[FiniteFloat], Field(min_length=2, max_length=2)]
 
 DISCLAIMER = (
-    "Experimental signal in arbitrary units. No physiological value is derived. "
+    "Waveforms are experimental signals in arbitrary units. Heart-rate values are camera-based estimates, "
+    "reported only when signal quality allows; they are not validated against a reference device yet. "
+    "Pulse-rate variability and breathing rate are experimental; camera PRV is not ECG-derived HRV. "
     "BioVascular Pulse AI is not a medical device."
 )
 
@@ -61,6 +63,9 @@ class RppgRequest(ApiModel):
     fs: float = Field(default=30.0, ge=10, le=240, description="Uniform resampling rate, Hz.")
     band_hz: tuple[FiniteFloat, FiniteFloat] = Field(default=(0.7, 4.0), description="Pulse pass band, Hz.")
     algorithms: list[AlgorithmName] = Field(default=["GREEN", "CHROM", "POS", "ICA"], min_length=1, max_length=4)
+    source_fps: FiniteFloat | None = Field(
+        default=None, gt=0, le=240, description="Mean camera frame rate (beat timing for PRV needs ≥ 25 fps)."
+    )
     samples: RppgSamples
 
     @field_validator("consent")
@@ -100,6 +105,77 @@ class RppgErrorOut(ApiModel):
     message: str
 
 
+class HeartRateWindowOut(ApiModel):
+    start_ms: float
+    end_ms: float
+    status: Literal["valid", "flat", "motion", "band_edge", "low_snr"]
+    heart_rate_bpm: float | None
+    snr_db: float | None
+    motion_fraction: float
+
+
+class HeartRateOut(ApiModel):
+    """Heart-rate estimate for one algorithm. ``heart_rate_bpm`` is null whenever ``status`` is "failed"."""
+
+    status: Literal["ok", "failed"]
+    failure_reason: str | None
+    failure_message: str | None
+    heart_rate_bpm: float | None
+    confidence: float
+    quality_class: str
+    duration_s: float
+    snr_db: float | None
+    coverage: float
+    stability: float | None
+    peak_heart_rate_bpm: float | None
+    peak_agreement: bool | None
+    beats: int
+    windows: list[HeartRateWindowOut]
+
+
+class PrvOut(ApiModel):
+    """Camera pulse-rate variability (EXPERIMENTAL; not ECG-derived HRV). Indices are null unless status is "ok"."""
+
+    status: Literal["ok", "failed"]
+    failure_reason: str | None
+    failure_message: str | None
+    duration_s: float
+    beats: int
+    intervals_total: int
+    intervals_accepted: int
+    artifact_fraction: float
+    successive_differences: int
+    timing_noise_ms: float | None
+    rmssd_noise_floor_ms: float | None
+    mean_ibi_ms: float | None
+    mean_hr_bpm: float | None
+    sdnn_ms: float | None
+    rmssd_ms: float | None
+    pnn50_pct: float | None
+    sdnn_note: str | None
+
+
+class ModulationOut(ApiModel):
+    kind: Literal["AM", "FM"]
+    valid: bool
+    rate_per_min: float | None
+    concentration: float
+    at_band_edge: bool
+    depth: float
+    noise_floor: float | None
+
+
+class RespirationOut(ApiModel):
+    """Breathing rate from respiratory modulation of the pulse (EXPERIMENTAL)."""
+
+    status: Literal["ok", "failed"]
+    failure_reason: str | None
+    failure_message: str | None
+    rate_per_min: float | None
+    band_per_min: tuple[float, float] | None
+    modulations: list[ModulationOut]
+
+
 class RppgResponse(ApiModel):
     engine: EngineOut
     fs: float
@@ -108,4 +184,7 @@ class RppgResponse(ApiModel):
     results: dict[str, RppgAlgorithmOut]
     errors: dict[str, RppgErrorOut]
     motion_mask: list[bool]
+    heart_rate: dict[str, HeartRateOut]
+    prv: dict[str, PrvOut]
+    respiration: dict[str, RespirationOut]
     disclaimer: str = DISCLAIMER

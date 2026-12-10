@@ -6,6 +6,8 @@
  * token is an HttpOnly, SameSite=strict cookie scoped to /api/v1/auth that
  * JavaScript cannot read. On a 401 the client refreshes once and retries.
  */
+import { commonMessages } from '@/i18n/common'
+import { getLocale, translate } from '@/i18n/core'
 import type { TokenResponse } from '@/types/api'
 
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
@@ -66,7 +68,7 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(
     response.status,
     body?.error?.code ?? 'http_error',
-    body?.error?.message ?? `Request failed (${response.status})`,
+    body?.error?.message ?? translate(commonMessages, 'errors.requestFailed', { status: response.status }),
     body?.error?.details,
     body?.request_id,
   )
@@ -108,6 +110,8 @@ export interface RequestOptions {
   /** Send the client header required by cookie-authenticated endpoints. */
   clientHeader?: boolean
   signal?: AbortSignal
+  /** Parse the body as JSON (default), or return it as text (CSV) or a Blob (PDF). */
+  responseType?: 'json' | 'text' | 'blob'
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -122,10 +126,11 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, auth = true, clientHeader = false, signal } = options
+  const { method = 'GET', body, query, auth = true, clientHeader = false, signal, responseType = 'json' } = options
 
   const send = () => {
     const headers: Record<string, string> = { Accept: 'application/json' }
+    headers['Accept-Language'] = getLocale()
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (clientHeader) Object.assign(headers, CLIENT_HEADER)
     if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`
@@ -149,6 +154,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   if (!response.ok) throw await parseError(response)
   if (response.status === 204) return undefined as T
+  if (responseType === 'text') return (await response.text()) as T
+  if (responseType === 'blob') return (await response.blob()) as T
   return (await response.json()) as T
 }
 
@@ -159,15 +166,33 @@ export const api = {
     apiRequest<T>(path, { ...options, method: 'POST', body }),
   patch: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'PATCH', body }),
+  put: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
+    apiRequest<T>(path, { ...options, method: 'PUT', body }),
   delete: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>) =>
     apiRequest<T>(path, { ...options, method: 'DELETE', body }),
 }
 
-export function errorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+/** Fetch an authenticated file (e.g. a PDF report) and hand it to the browser as a download. */
+export async function downloadFile(path: string, filename: string, query?: RequestOptions['query']): Promise<void> {
+  const blob = await apiRequest<Blob>(path, { responseType: 'blob', query })
+  const url = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+}
+
+export function errorMessage(error: unknown, fallback?: string): string {
   if (error instanceof ApiError) {
-    if (error.code === 'rate_limited') return 'Too many attempts. Please wait a moment and try again.'
+    if (error.code === 'rate_limited') return translate(commonMessages, 'errors.rateLimited')
     return error.message
   }
-  if (error instanceof TypeError) return 'Unable to reach the server. Check your connection and try again.'
-  return fallback
+  if (error instanceof TypeError) return translate(commonMessages, 'errors.network')
+  return fallback ?? translate(commonMessages, 'errors.generic')
 }

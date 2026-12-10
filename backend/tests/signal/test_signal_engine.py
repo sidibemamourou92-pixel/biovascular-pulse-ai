@@ -230,7 +230,7 @@ def test_fastica_matches_scikit_learn_up_to_order_and_sign():
     )
     mixed = np.array([[1.0, 0.5, 0.3], [0.4, 1.0, 0.6], [0.7, 0.2, 1.0]]) @ sources
     x = (mixed - mixed.mean(axis=1, keepdims=True)) / mixed.std(axis=1, keepdims=True)
-    ours, iterations = fastica(x)
+    ours, iterations, _ = fastica(x)
     assert iterations < 200
     theirs = FastICA(n_components=3, whiten="unit-variance", random_state=0, max_iter=1000).fit_transform(x.T).T
     similarity = np.abs(np.corrcoef(ours, theirs)[:3, 3:])

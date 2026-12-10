@@ -1,18 +1,26 @@
+import { useT } from '@/i18n'
 import { cn } from '@/lib/cn'
 
+import { analysisMessages } from '../i18n'
 import { ALGORITHM_IDS, type AlgorithmId } from '../signal/algorithms'
 
 export function AlgorithmPicker({
   value,
   onChange,
-  label = 'Algorithm',
+  label,
 }: {
   value: AlgorithmId
   onChange: (id: AlgorithmId) => void
   label?: string
 }) {
+  const t = useT(analysisMessages)
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-line bg-canvas p-1">
+    <div
+      role="radiogroup"
+      aria-label={label ?? t('algorithm.label')}
+      className="inline-flex rounded-xl border border-line bg-canvas p-1"
+      dir="ltr"
+    >
       {ALGORITHM_IDS.map((id) => (
         <button
           key={id}

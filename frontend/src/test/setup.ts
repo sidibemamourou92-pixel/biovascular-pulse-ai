@@ -1,14 +1,27 @@
 import '@testing-library/jest-dom/vitest'
 
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 
+import { setCurrentLocale } from '@/i18n/core'
 import { setAccessToken } from '@/lib/api'
+
+// The first render of a lazily loaded page also compiles its translation catalogue; give it time.
+configure({ asyncUtilTimeout: 30_000 })
 
 afterEach(() => {
   cleanup()
   setAccessToken(null)
   vi.unstubAllGlobals()
+  // Each test starts in English, whatever language a previous test switched to.
+  try {
+    localStorage.removeItem('bvp.locale')
+  } catch {
+    // ignore
+  }
+  setCurrentLocale('en')
+  document.documentElement.lang = 'en'
+  document.documentElement.dir = 'ltr'
 })
 
 // jsdom does not implement canvas rendering or media playback.

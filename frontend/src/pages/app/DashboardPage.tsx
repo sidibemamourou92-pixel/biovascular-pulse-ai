@@ -7,26 +7,35 @@ import { DateRangeFilter } from '@/components/dashboard/DateRangeFilter'
 import { HeartRateTrend } from '@/components/dashboard/HeartRateTrend'
 import { MetricTile } from '@/components/dashboard/MetricTile'
 import { SessionTable } from '@/components/dashboard/SessionTable'
+import { environmentLabel } from '@/components/layout/AppShell'
 import { Disclaimer } from '@/components/layout/Disclaimer'
-import { ENVIRONMENT_LABEL } from '@/components/layout/AppShell'
 import { Alert } from '@/components/ui/Alert'
 import { Badge } from '@/components/ui/Badge'
 import { Button, buttonClasses } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageLoader } from '@/components/ui/Spinner'
-import { QualityBadge, VALUE_STATUS } from '@/components/ui/StatusBadges'
+import { QualityBadge, VALUE_STATUS, valueStatusText } from '@/components/ui/StatusBadges'
+import { PdfReportButton } from '@/features/billing/components/PdfReportButton'
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
+import { sharedMessages } from '@/i18n/shared'
 import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
-import { presetRange, PRESET_LABELS, type DateRange } from '@/lib/dateRange'
-import { formatCalendarDate, formatDateTime, formatDuration } from '@/lib/format'
+import { presetLabel, presetRange, type DateRange } from '@/lib/dateRange'
+import { describeFailureReason, formatCalendarDate, formatDateTime, formatDuration } from '@/lib/format'
 import type { MeasurementSummary, MetricType, SessionList, ValueStatus } from '@/types/api'
+
+import { dashboardMessages } from './i18n/dashboard'
 
 const PAGE_SIZE = 10
 
+// The PDF report covers a fixed period; the nearest one to the dashboard filter.
+const PDF_DAYS: Partial<Record<DateRange['preset'], number>> = { today: 30, '7d': 30, '30d': 30, '90d': 90 }
+
 function rangeLabel(range: DateRange): string {
-  if (range.preset !== 'custom') return PRESET_LABELS[range.preset]
+  if (range.preset !== 'custom') return presetLabel(range.preset)
   const start = new Date(range.start)
   const end = new Date(new Date(range.end).getTime() - 1)
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -34,11 +43,12 @@ function rangeLabel(range: DateRange): string {
 }
 
 function SessionStats({ summary }: { summary: MeasurementSummary }) {
+  const t = useT(dashboardMessages)
   const stats = [
-    { label: 'Sessions', value: summary.total_sessions },
-    { label: 'Completed', value: summary.completed_sessions },
-    { label: 'Failed (insufficient signal)', value: summary.failed_sessions },
-    { label: 'Recording time', value: formatDuration(summary.total_duration_seconds) },
+    { label: t('stats.sessions'), value: summary.total_sessions },
+    { label: t('stats.completed'), value: summary.completed_sessions },
+    { label: t('stats.failed'), value: summary.failed_sessions },
+    { label: t('stats.recording'), value: formatDuration(summary.total_duration_seconds) },
   ]
   return (
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4">
@@ -54,6 +64,9 @@ function SessionStats({ summary }: { summary: MeasurementSummary }) {
 
 export function DashboardPage() {
   const { user } = useAuth()
+  const t = useT(dashboardMessages)
+  const ts = useT(sharedMessages)
+  const tc = useT(commonMessages)
   const [range, setRange] = useState<DateRange>(() => presetRange('30d'))
   const [offset, setOffset] = useState(0)
 
@@ -76,27 +89,34 @@ export function DashboardPage() {
   const metric = (type: MetricType) => latest?.measurements.find((m) => m.metric_type === type) ?? null
   const latestFailed = latest?.status === 'FAILED'
   const emptyReason = !latest
-    ? 'No measurement in this period.'
+    ? t('empty.none')
     : latestFailed
-      ? `Latest session failed: ${latest.failure_reason ?? 'insufficient signal quality'}.`
-      : 'Not available for the latest session.'
+      ? t('empty.failed', { reason: describeFailureReason(latest.failure_reason) ?? t('empty.insufficient') })
+      : t('empty.notAvailable')
   const environments = user.environments.filter((e) => e !== 'PERSONAL')
+  const pdfDays = PDF_DAYS[range.preset] ?? 90
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">Dashboard</h1>
-            <Badge tone="cyan">Personal</Badge>
+            <h1 className="font-display text-2xl font-semibold sm:text-3xl">{t('title')}</h1>
+            <Badge tone="cyan">{tc('environment.PERSONAL')}</Badge>
             {environments.map((env) => (
               <Badge key={env} tone="neutral">
-                {ENVIRONMENT_LABEL[env]} access
+                {t('access', { env: environmentLabel(env) })}
               </Badge>
             ))}
           </div>
-          <p className="text-muted">Welcome, {user.full_name.split(' ')[0]}. Your own measurements, privately.</p>
+          <p className="text-muted">{t('welcome', { name: user.full_name.split(' ')[0] })}</p>
         </div>
+        <PdfReportButton
+          path="/reports/me.pdf"
+          filename="measurement-report.pdf"
+          query={{ days: pdfDays }}
+          label={t('pdf', { days: pdfDays })}
+        />
       </header>
 
       <DateRangeFilter
@@ -108,14 +128,14 @@ export function DashboardPage() {
       />
 
       {summary.isPending ? (
-        <PageLoader label="Loading your measurements…" />
+        <PageLoader label={t('loading')} />
       ) : summary.isError ? (
         <Alert
           tone="danger"
-          title="Measurements could not be loaded"
+          title={t('loadError')}
           action={
             <Button variant="secondary" size="sm" onClick={() => summary.refetch()}>
-              Retry
+              {ts('actions.retry')}
             </Button>
           }
         >
@@ -126,46 +146,44 @@ export function DashboardPage() {
           <section aria-labelledby="latest-title" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="latest-title" className="font-display text-lg font-semibold">
-                Latest measurement
+                {t('latest')}
               </h2>
               <p className="text-sm text-muted">
-                {latest ? formatDateTime(latest.started_at) : `No sessions · ${rangeLabel(range)}`}
+                {latest ? formatDateTime(latest.started_at) : t('noSessions', { range: rangeLabel(range) })}
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricTile label="Heart rate" metric={metric('HEART_RATE')} emptyReason={emptyReason} />
+              <MetricTile label={ts('metrics.heartRate')} metric={metric('HEART_RATE')} emptyReason={emptyReason} />
               <MetricTile
-                label="Pulse-rate variability (RMSSD)"
+                label={ts('metrics.prvRmssd')}
                 metric={metric('PRV_RMSSD')}
                 emptyReason={emptyReason}
-                footnote="Camera-derived PRV — not equivalent to ECG-based HRV."
+                footnote={ts('metrics.prvFootnote')}
               />
               <MetricTile
-                label="Respiratory rate"
+                label={ts('metrics.respiratoryRate')}
                 metric={metric('RESPIRATORY_RATE')}
                 fractionDigits={1}
                 emptyReason={emptyReason}
               />
               <div className="flex flex-col rounded-2xl border border-line bg-surface p-5">
-                <p className="text-sm text-muted">Signal quality</p>
+                <p className="text-sm text-muted">{ts('metrics.signalQuality')}</p>
                 {latest?.quality?.overall_confidence != null ? (
                   <p className="mt-2 flex items-baseline gap-1.5">
                     <span className="text-3xl font-semibold">
                       {Math.round(latest.quality.overall_confidence * 100)}
                     </span>
-                    <span className="text-sm text-muted">% confidence</span>
+                    <span className="text-sm text-muted">{ts('metrics.confidenceSuffix')}</span>
                   </p>
                 ) : (
-                  <p className="mt-2 text-3xl font-semibold text-muted" aria-label="No value">
+                  <p className="mt-2 text-3xl font-semibold text-muted" aria-label={tc('ui.noValue')}>
                     —
                   </p>
                 )}
                 <div className="mt-3">
                   <QualityBadge quality={latest?.quality?.quality_class ?? null} />
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-muted">
-                  Combines motion, lighting, face visibility, signal-to-noise and stability.
-                </p>
+                <p className="mt-3 text-xs leading-relaxed text-muted">{t('qualityHelp')}</p>
               </div>
             </div>
           </section>
@@ -173,16 +191,13 @@ export function DashboardPage() {
           <SessionStats summary={summary.data} />
 
           <Card>
-            <CardHeader
-              title="Heart rate trend"
-              description={`Daily mean in beats per minute; the shaded band shows each day's minimum–maximum. ${rangeLabel(range)}.`}
-            />
+            <CardHeader title={t('trend.title')} description={t('trend.description', { range: rangeLabel(range) })} />
             <CardBody>
               {summary.data.heart_rate_daily.length > 0 ? (
                 <HeartRateTrend points={summary.data.heart_rate_daily} />
               ) : (
-                <EmptyState icon={HeartPulse} title="No heart-rate values in this period">
-                  Only sessions whose signal passed the quality checks contribute to this trend.
+                <EmptyState icon={HeartPulse} title={t('trend.emptyTitle')}>
+                  {t('trend.emptyText')}
                 </EmptyState>
               )}
             </CardBody>
@@ -192,12 +207,16 @@ export function DashboardPage() {
 
       <Card>
         <CardHeader
-          title="Measurement history"
-          description="Every session in the selected period, including failed attempts."
+          title={t('history.title')}
+          description={t('history.description')}
           actions={
             sessions.data && sessions.data.total > 0 ? (
               <span className="text-xs text-muted">
-                {offset + 1}–{Math.min(offset + PAGE_SIZE, sessions.data.total)} of {sessions.data.total}
+                {ts('pagination', {
+                  from: offset + 1,
+                  to: Math.min(offset + PAGE_SIZE, sessions.data.total),
+                  total: sessions.data.total,
+                })}
               </span>
             ) : undefined
           }
@@ -208,8 +227,8 @@ export function DashboardPage() {
           ) : sessions.isError ? (
             <Alert tone="danger">{errorMessage(sessions.error)}</Alert>
           ) : sessions.data.items.length === 0 ? (
-            <EmptyState icon={History} title="No sessions yet">
-              Your measurement history will appear here once pulse analysis is available.
+            <EmptyState icon={History} title={t('history.emptyTitle')}>
+              {t('history.emptyText')}
             </EmptyState>
           ) : (
             <div className="space-y-3">
@@ -222,7 +241,7 @@ export function DashboardPage() {
                     disabled={offset === 0}
                     onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
                   >
-                    Previous
+                    {ts('actions.previous')}
                   </Button>
                   <Button
                     variant="secondary"
@@ -230,7 +249,7 @@ export function DashboardPage() {
                     disabled={offset + PAGE_SIZE >= sessions.data.total}
                     onClick={() => setOffset((o) => o + PAGE_SIZE)}
                   >
-                    Next
+                    {ts('actions.next')}
                   </Button>
                 </div>
               )}
@@ -242,40 +261,38 @@ export function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader
-            title="Webcam analysis"
-            description="Contactless measurement from your camera."
-            actions={<Badge tone="cyan">Preview</Badge>}
+            title={t('webcam.title')}
+            description={t('webcam.description')}
+            actions={<Badge tone="cyan">{tc('appNav.preview')}</Badge>}
           />
           <CardBody className="space-y-4">
-            <p className="text-sm leading-relaxed text-muted">
-              Camera setup, face tracking and experimental pulse-waveform extraction are available as a preview. Heart
-              rate and signal-quality scoring are being implemented and validated next.
-            </p>
+            <p className="text-sm leading-relaxed text-muted">{t('webcam.text')}</p>
             <ul className="space-y-2.5 text-sm">
               <li className="flex gap-2.5">
                 <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
-                Video is processed on your device and never uploaded.
+                {t('webcam.video')}
               </li>
               <li className="flex gap-2.5">
                 <ScanFace className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
-                Guided positioning, lighting and movement feedback.
+                {t('webcam.guided')}
               </li>
               <li className="flex gap-2.5">
                 <Activity className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
-                Results will be saved to this history only if you consent.
+                {t('webcam.consent')}
               </li>
             </ul>
             <Link to="/app/analysis" className={buttonClasses('secondary', 'md')}>
-              Open live analysis
+              {t('webcam.open')}
             </Link>
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Reading your results" description="Every value carries one of these labels." />
+          <CardHeader title={t('reading.title')} description={t('reading.description')} />
           <CardBody>
             <dl className="space-y-3">
               {(Object.keys(VALUE_STATUS) as ValueStatus[]).map((status) => {
-                const { label, icon: Icon, description, tone } = VALUE_STATUS[status]
+                const { icon: Icon, tone } = VALUE_STATUS[status]
+                const { label, description } = valueStatusText(status)
                 return (
                   <div key={status} className="flex gap-3">
                     <dt className="w-32 shrink-0">

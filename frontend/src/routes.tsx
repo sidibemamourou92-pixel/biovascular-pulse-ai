@@ -21,6 +21,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <LandingPage /> },
       { path: 'legal/:document', element: <LegalPage /> },
+      { path: 'consent', lazy: async () => ({ Component: (await import('@/pages/ConsentPage')).ConsentPage }) },
+      { path: 'join', lazy: async () => ({ Component: (await import('@/pages/JoinPage')).JoinPage }) },
     ],
   },
   {
@@ -52,6 +54,26 @@ export const routes: RouteObject[] = [
       {
         path: 'settings',
         lazy: async () => ({ Component: (await import('@/pages/app/SettingsPage')).SettingsPage }),
+      },
+      {
+        path: 'participants',
+        lazy: async () => ({ Component: (await import('@/pages/app/ParticipantsPage')).ParticipantsPage }),
+      },
+      {
+        path: 'participants/:participantId',
+        lazy: async () => ({ Component: (await import('@/pages/app/ParticipantDetailPage')).ParticipantDetailPage }),
+      },
+      {
+        path: 'participants/:participantId/report',
+        lazy: async () => ({ Component: (await import('@/pages/app/ParticipantReportPage')).ParticipantReportPage }),
+      },
+      {
+        path: 'research',
+        lazy: async () => ({ Component: (await import('@/pages/app/ResearchPage')).ResearchPage }),
+      },
+      {
+        path: 'admin',
+        lazy: async () => ({ Component: (await import('@/pages/app/AdminPage')).AdminPage }),
       },
       {
         path: 'organization',

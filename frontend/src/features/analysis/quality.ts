@@ -48,6 +48,8 @@ export interface Assessment<S extends string = string> {
   /** 0–1 for meters; null when unknown. */
   score: number | null
   message: string
+  /** Numbers quoted in the message, for translated renderings. */
+  vars?: Record<string, number>
 }
 
 export type PositionStatus =
@@ -222,6 +224,7 @@ export function assessFrameRate(cameraFps: number | null, processingFps: number 
       level: 'poor',
       score,
       message: `The camera delivers ${fps} frames/s; at least ${T.fpsMin} are needed. Many webcams slow down in dim light.`,
+      vars: { fps, min: T.fpsMin },
     }
   }
   if (processingFps !== null && processingFps < T.fpsMin) {
@@ -230,12 +233,13 @@ export function assessFrameRate(cameraFps: number | null, processingFps: number 
       level: 'poor',
       score: clamp01(processingFps / 30),
       message: `This device analyses ${Math.round(processingFps)} frames/s; at least ${T.fpsMin} are needed. Close other tabs or apps.`,
+      vars: { fps: Math.round(processingFps), min: T.fpsMin },
     }
   }
   if (cameraFps < T.fpsGood) {
-    return { status: 'fair', level: 'fair', score, message: `Acceptable frame rate (${fps} frames/s).` }
+    return { status: 'fair', level: 'fair', score, message: `Acceptable frame rate (${fps} frames/s).`, vars: { fps } }
   }
-  return { status: 'good', level: 'good', score, message: `Smooth video (${fps} frames/s).` }
+  return { status: 'good', level: 'good', score, message: `Smooth video (${fps} frames/s).`, vars: { fps } }
 }
 
 // ---------------------------------------------------------------- readiness
@@ -253,8 +257,15 @@ export interface Readiness {
   ready: boolean
   /** The single most useful instruction right now. */
   guidance: string
+  /** Where the guidance comes from, so the interface can phrase it in the user's language. */
+  guidanceSource: GuidanceSource
   blockers: Indicator[]
 }
+
+export type GuidanceSource =
+  | { kind: 'assessment'; indicator: Indicator }
+  | { kind: 'checking' }
+  | { kind: 'ready'; tip?: 'lighting' | 'motion' }
 
 export function evaluateReadiness(a: LiveAssessments): Readiness {
   const blockers: Indicator[] = []
@@ -264,17 +275,24 @@ export function evaluateReadiness(a: LiveAssessments): Readiness {
   if (a.frameRate.level === 'poor' || a.frameRate.level === 'unknown') blockers.push('frameRate')
 
   // Priority: what the person must fix first.
+  let guidanceSource: GuidanceSource
+  if (a.position.status !== 'good') guidanceSource = { kind: 'assessment', indicator: 'position' }
+  else if (a.lighting.level === 'poor') guidanceSource = { kind: 'assessment', indicator: 'lighting' }
+  else if (a.motion.status === 'moving') guidanceSource = { kind: 'assessment', indicator: 'motion' }
+  else if (a.frameRate.level === 'poor') guidanceSource = { kind: 'assessment', indicator: 'frameRate' }
+  else if (blockers.length > 0) guidanceSource = { kind: 'checking' }
+  else if (a.lighting.level === 'fair') guidanceSource = { kind: 'ready', tip: 'lighting' }
+  else if (a.motion.status === 'slight') guidanceSource = { kind: 'ready', tip: 'motion' }
+  else guidanceSource = { kind: 'ready' }
+
   let guidance: string
-  if (a.position.status !== 'good') guidance = a.position.message
-  else if (a.lighting.level === 'poor') guidance = a.lighting.message
-  else if (a.motion.status === 'moving') guidance = a.motion.message
-  else if (a.frameRate.level === 'poor') guidance = a.frameRate.message
-  else if (blockers.length > 0) guidance = 'Checking conditions… hold still for a moment.'
-  else if (a.lighting.level === 'fair') guidance = `Ready. Tip: ${a.lighting.message}`
-  else if (a.motion.status === 'slight') guidance = `Ready. ${a.motion.message}`
+  if (guidanceSource.kind === 'assessment') guidance = a[guidanceSource.indicator].message
+  else if (guidanceSource.kind === 'checking') guidance = 'Checking conditions… hold still for a moment.'
+  else if (guidanceSource.tip === 'lighting') guidance = `Ready. Tip: ${a.lighting.message}`
+  else if (guidanceSource.tip === 'motion') guidance = `Ready. ${a.motion.message}`
   else guidance = 'Ready. Press Start and keep still, breathing normally.'
 
-  return { ready: blockers.length === 0, guidance, blockers }
+  return { ready: blockers.length === 0, guidance, guidanceSource, blockers }
 }
 
 /** Per-frame validity used by the acquisition recorder (no debouncing). */

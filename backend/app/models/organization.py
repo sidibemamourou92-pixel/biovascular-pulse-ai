@@ -8,6 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, str_enum
+from app.db.types import EncryptedString
 from app.models.enums import OrganizationType, OrgMemberRole, OrgMemberStatus
 
 if TYPE_CHECKING:
@@ -86,4 +87,26 @@ class ApiKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     scopes: Mapped[list[str]] = mapped_column(default=list, server_default=sa.text("'[]'"))
     last_used_at: Mapped[datetime | None]
     expires_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+
+
+class OrganizationInvitation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Invitation to join an organisation.
+
+    The invitee's email is encrypted at rest; only a SHA-256 hash of the link
+    token is stored. Accepting requires an account whose verified email matches.
+    """
+
+    __tablename__ = "organization_invitations"
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(EncryptedString())
+    role: Mapped[OrgMemberRole] = mapped_column(str_enum(OrgMemberRole, "org_member_role"))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("departments.id", ondelete="SET NULL"))
+    invited_by_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+    token_hash: Mapped[str] = mapped_column(sa.String(64), unique=True)
+    expires_at: Mapped[datetime]
+    accepted_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]

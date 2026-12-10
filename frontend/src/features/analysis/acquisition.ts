@@ -41,6 +41,26 @@ export interface AcquisitionSummary {
   ratios: { face: number; position: number; lighting: number; motion: number; valid: number }
   verdict: Verdict
   reasons: string[]
+  /** The same reasons as codes and numbers, for translated renderings. */
+  reasonCodes: AcquisitionReason[]
+}
+
+export type AcquisitionReasonCode =
+  | 'stopped'
+  | 'face-lost'
+  | 'interrupted'
+  | 'camera-lost'
+  | 'engine-error'
+  | 'camera-fps'
+  | 'analysis-fps'
+  | 'face'
+  | 'position'
+  | 'lighting'
+  | 'motion'
+
+export interface AcquisitionReason {
+  code: AcquisitionReasonCode
+  vars?: Record<string, number>
 }
 
 const pct = (ratio: number) => `${Math.round(ratio * 100)}%`
@@ -108,6 +128,7 @@ export class AcquisitionRecorder {
     }
 
     const reasons: string[] = []
+    const reasonCodes: AcquisitionReason[] = []
     const stopMessages: Partial<Record<StopReason, string>> = {
       stopped: 'Recording was stopped before the target duration.',
       'face-lost': `Your face was not detected for ${RECORDING_RULES.faceLostStopMs / 1000} seconds, so recording stopped.`,
@@ -115,20 +136,37 @@ export class AcquisitionRecorder {
       'camera-lost': 'The camera was disconnected during recording.',
       'engine-error': 'Face tracking stopped unexpectedly during recording.',
     }
-    if (stopMessages[reason]) reasons.push(stopMessages[reason]!)
+    if (stopMessages[reason]) {
+      reasons.push(stopMessages[reason]!)
+      reasonCodes.push({ code: reason as AcquisitionReasonCode, vars: { seconds: RECORDING_RULES.faceLostStopMs / 1000 } })
+    }
     if (meanCameraFps !== null && meanCameraFps < QUALITY_THRESHOLDS.fpsMin) {
       reasons.push(
         `Camera frame rate was too low (${Math.round(meanCameraFps)} frames/s; at least ${QUALITY_THRESHOLDS.fpsMin} needed).`,
       )
+      reasonCodes.push({ code: 'camera-fps', vars: { fps: Math.round(meanCameraFps), min: QUALITY_THRESHOLDS.fpsMin } })
     }
     if (meanAnalysisFps !== null && meanAnalysisFps < QUALITY_THRESHOLDS.fpsMin) {
       reasons.push(`This device analysed only ${Math.round(meanAnalysisFps)} frames/s.`)
+      reasonCodes.push({ code: 'analysis-fps', vars: { fps: Math.round(meanAnalysisFps) } })
     }
     const t = RECORDING_RULES.reasonThreshold
-    if (ratios.face < t) reasons.push(`Face not detected in ${pct(1 - ratios.face)} of frames.`)
-    else if (ratios.position < t) reasons.push(`Face position needed adjusting in ${pct(1 - ratios.position)} of frames.`)
-    if (ratios.lighting < t) reasons.push(`Lighting was insufficient in ${pct(1 - ratios.lighting)} of frames.`)
-    if (ratios.motion < t) reasons.push(`Movement was detected in ${pct(1 - ratios.motion)} of frames.`)
+    const share = (r: number) => Math.round((1 - r) * 100)
+    if (ratios.face < t) {
+      reasons.push(`Face not detected in ${pct(1 - ratios.face)} of frames.`)
+      reasonCodes.push({ code: 'face', vars: { pct: share(ratios.face) } })
+    } else if (ratios.position < t) {
+      reasons.push(`Face position needed adjusting in ${pct(1 - ratios.position)} of frames.`)
+      reasonCodes.push({ code: 'position', vars: { pct: share(ratios.position) } })
+    }
+    if (ratios.lighting < t) {
+      reasons.push(`Lighting was insufficient in ${pct(1 - ratios.lighting)} of frames.`)
+      reasonCodes.push({ code: 'lighting', vars: { pct: share(ratios.lighting) } })
+    }
+    if (ratios.motion < t) {
+      reasons.push(`Movement was detected in ${pct(1 - ratios.motion)} of frames.`)
+      reasonCodes.push({ code: 'motion', vars: { pct: share(ratios.motion) } })
+    }
 
     let verdict: Verdict
     const fpsTooLow =
@@ -152,6 +190,7 @@ export class AcquisitionRecorder {
       ratios,
       verdict,
       reasons,
+      reasonCodes,
     }
   }
 }

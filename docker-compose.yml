@@ -17,13 +17,18 @@ x-backend-env: &backend-env
   SMTP_USERNAME: ${SMTP_USERNAME:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   RATE_LIMIT_BACKEND: redis
+  # Billing (optional). Secrets stay in .env / the deployment's secret store, never in the frontend.
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-none}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  STRIPE_PRICES: ${STRIPE_PRICES:-}
   REDIS_URL: redis://redis:6379/0
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    environment:
+    environment: 
       POSTGRES_DB: ${POSTGRES_DB:-biovascular}
       POSTGRES_USER: ${POSTGRES_USER:-biovascular}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

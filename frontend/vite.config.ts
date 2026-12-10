@@ -27,5 +27,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // Lazily loaded pages compile their translation catalogues on first render.
+    testTimeout: 60_000,
   },
 })

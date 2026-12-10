@@ -9,6 +9,8 @@ import {
   type TextareaHTMLAttributes,
 } from 'react'
 
+import { useT } from '@/i18n'
+import { commonMessages } from '@/i18n/common'
 import { cn } from '@/lib/cn'
 
 const controlClasses =
@@ -36,7 +38,7 @@ function FieldShell({ id, label, hint, error, required, children, labelAction }:
         <label htmlFor={id} className="text-sm font-medium text-ink">
           {label}
           {required && (
-            <span className="ml-0.5 text-danger" aria-hidden="true">
+            <span className="ms-0.5 text-danger" aria-hidden="true">
               *
             </span>
           )}
@@ -96,6 +98,7 @@ export const PasswordField = forwardRef<HTMLInputElement, Omit<TextFieldProps, '
   const autoId = useId()
   const fieldId = id ?? autoId
   const [visible, setVisible] = useState(false)
+  const t = useT(commonMessages)
   return (
     <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required} labelAction={labelAction}>
       <div className="relative">
@@ -106,14 +109,14 @@ export const PasswordField = forwardRef<HTMLInputElement, Omit<TextFieldProps, '
           required={required}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(fieldId, error, hint)}
-          className={cn(controlClasses, 'h-11 pr-11', stateClasses(!!error), className)}
+          className={cn(controlClasses, 'h-11 pe-11', stateClasses(!!error), className)}
           {...props}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-muted hover:text-ink"
-          aria-label={visible ? 'Hide password' : 'Show password'}
+          className="absolute inset-y-0 end-0 flex w-11 items-center justify-center rounded-e-xl text-muted hover:text-ink"
+          aria-label={visible ? t('ui.hidePassword') : t('ui.showPassword')}
           aria-pressed={visible}
         >
           {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -143,7 +146,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
         required={required}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(fieldId, error, hint)}
-        className={cn(controlClasses, 'h-11 pr-8', stateClasses(!!error), className)}
+        className={cn(controlClasses, 'h-11 pe-8', stateClasses(!!error), className)}
         {...props}
       >
         {children}
@@ -207,7 +210,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         </label>
       </div>
       {error && (
-        <p id={`${fieldId}-error`} className="pl-7.5 text-sm text-danger">
+        <p id={`${fieldId}-error`} className="ps-7.5 text-sm text-danger">
           {error}
         </p>
       )}

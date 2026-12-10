@@ -1,82 +1,37 @@
-import {
-  Activity,
-  BarChart3,
-  FileDown,
-  Gauge,
-  HeartPulse,
-  Layers,
-  ShieldCheck,
-  Wind,
-} from 'lucide-react'
+import { Activity, BarChart3, FileDown, Gauge, HeartPulse, Layers, ShieldCheck, Wind } from 'lucide-react'
 
+import { useT } from '@/i18n'
+
+import { landingMessages } from '../i18n'
 import { AvailabilityBadge, Section, SectionHeading, type Availability } from '../shared'
 
-const FEATURES: { icon: typeof Activity; title: string; text: string; status: Availability }[] = [
-  {
-    icon: HeartPulse,
-    title: 'Contactless heart rate',
-    text: 'Pulse rate from facial video using frequency-domain analysis and peak detection, reported with a confidence score.',
-    status: 'in-development',
-  },
-  {
-    icon: Gauge,
-    title: 'Signal quality assessment',
-    text: 'Live checks of face position, lighting, movement and frame rate guide every session today. Signal-to-noise and stability scoring follow with pulse extraction.',
-    status: 'preview',
-  },
-  {
-    icon: Activity,
-    title: 'Pulse-rate variability (PRV)',
-    text: 'Mean interval, SDNN, RMSSD and pNN50 from camera-derived pulse intervals — clearly labelled PRV, never presented as ECG-based HRV.',
-    status: 'experimental',
-  },
-  {
-    icon: Wind,
-    title: 'Respiratory rate estimate',
-    text: 'Breathing frequency estimated from respiratory modulation of the pulse signal, with its own confidence and quality class.',
-    status: 'experimental',
-  },
-  {
-    icon: BarChart3,
-    title: 'History and trends',
-    text: 'A dashboard with date ranges from today to 90 days or custom periods, distinguishing measured, estimated, experimental and unavailable values.',
-    status: 'available',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Privacy and account controls',
-    text: 'Secure sign-in, active-session management, and permanent deletion of your measurement history or entire account — in a few clicks.',
-    status: 'available',
-  },
-  {
-    icon: FileDown,
-    title: 'Reports and exports',
-    text: 'Branded PDF session reports with algorithm, quality and limitations, plus CSV exports for your own analysis.',
-    status: 'in-development',
-  },
-  {
-    icon: Layers,
-    title: 'Multi-algorithm engine',
-    text: 'GREEN, CHROM, POS and ICA as independent, tested modules running in your browser, cross-validated against a Python reference engine.',
-    status: 'preview',
-  },
-]
+const FEATURES = [
+  { icon: HeartPulse, id: 'heartRate', status: 'preview' },
+  { icon: Gauge, id: 'quality', status: 'preview' },
+  { icon: Activity, id: 'prv', status: 'experimental' },
+  { icon: Wind, id: 'respiration', status: 'experimental' },
+  { icon: BarChart3, id: 'history', status: 'available' },
+  { icon: ShieldCheck, id: 'privacy', status: 'available' },
+  { icon: FileDown, id: 'reports', status: 'preview' },
+  { icon: Layers, id: 'engine', status: 'preview' },
+] as const satisfies readonly { icon: typeof Activity; id: string; status: Availability }[]
 
 export function Features() {
+  const t = useT(landingMessages)
   return (
     <Section id="features" className="border-y border-line bg-surface/40">
       <SectionHeading
         id="features"
-        eyebrow="Features"
-        title="Everything a careful measurement needs"
-        description="We are releasing BioVascular Pulse AI in stages. Each capability shows its current status — so you always know what is live today."
+        eyebrow={t('features.eyebrow')}
+        title={t('features.title')}
+        description={t('features.description')}
       />
       <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {FEATURES.map(({ icon: Icon, title, text, status }) => (
-          <li key={title} className="flex flex-col rounded-2xl border border-line bg-canvas p-6">
+        {FEATURES.map(({ icon: Icon, id, status }) => (
+          <li key={id} className="flex flex-col rounded-2xl border border-line bg-canvas p-6">
             <Icon className="h-6 w-6 text-cyan" aria-hidden="true" />
-            <h3 className="mt-4 font-display text-base font-semibold">{title}</h3>
-            <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{text}</p>
+            <h3 className="mt-4 font-display text-base font-semibold">{t(`features.items.${id}.title`)}</h3>
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{t(`features.items.${id}.text`)}</p>
             <div className="mt-5">
               <AvailabilityBadge status={status} />
             </div>

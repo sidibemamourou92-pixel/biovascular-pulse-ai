@@ -32,7 +32,7 @@ from app.signal.preprocessing import (
 from app.signal.validation import SignalValidationError, validate_band, validate_fs, validate_timestamps
 
 ENGINE_NAME = "bvp-signal"
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "0.5.0"
 
 
 @dataclass(frozen=True)

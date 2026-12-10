@@ -1,3 +1,6 @@
+import { commonMessages } from '@/i18n/common'
+import { translate } from '@/i18n/core'
+
 export type RangePreset = 'today' | '7d' | '30d' | '90d' | 'custom'
 
 export interface DateRange {
@@ -8,11 +11,11 @@ export interface DateRange {
   end: string
 }
 
-export const PRESET_LABELS: Record<Exclude<RangePreset, 'custom'>, string> = {
-  today: 'Today',
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-  '90d': 'Last 90 days',
+export const RANGE_PRESETS = ['today', '7d', '30d', '90d'] as const satisfies readonly Exclude<RangePreset, 'custom'>[]
+
+/** Long label of a preset (e.g. "Last 7 days") in the interface language. */
+export function presetLabel(preset: Exclude<RangePreset, 'custom'>): string {
+  return translate(commonMessages, `dateRange.presets.${preset}`)
 }
 
 function startOfLocalDay(date: Date): Date {

@@ -102,3 +102,22 @@ class ConsentRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     @property
     def is_active(self) -> bool:
         return self.withdrawn_at is None
+
+
+class ParticipantInvitation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Invitation for a participant to grant (and later withdraw) PROFESSIONAL_ACCESS consent.
+
+    Only a SHA-256 hash of the link token is stored. The token can accept the
+    invitation until ``expires_at``; after acceptance it remains the
+    participant's private link to review or withdraw their consent, until it is
+    revoked (a newer invitation replaces it) or the consent is withdrawn.
+    """
+
+    __tablename__ = "participant_invitations"
+
+    participant_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("participants.id", ondelete="CASCADE"), index=True)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+    token_hash: Mapped[str] = mapped_column(sa.String(64), unique=True)
+    expires_at: Mapped[datetime]
+    accepted_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]

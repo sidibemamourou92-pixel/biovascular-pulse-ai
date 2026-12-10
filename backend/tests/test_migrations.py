@@ -32,7 +32,7 @@ def test_upgrade_downgrade_roundtrip():
             command.upgrade(cfg, "head")
             conn.commit()
             count = conn.execute(text("SELECT count(*) FROM migration_roundtrip.subscription_plans")).scalar()
-            assert count == 5
+            assert count == 6  # five seeded plans + Team (0005)
         finally:
             conn.rollback()
             conn.execute(text("SET search_path TO public"))

@@ -22,7 +22,7 @@ import {
 import { mean, SignalValidationError, validateBand, validateFs, validateTimestamps, type Rgb } from './validation'
 
 export const ENGINE_NAME = 'bvp-signal'
-export const ENGINE_VERSION = '0.4.0'
+export const ENGINE_VERSION = '0.5.0'
 
 export interface PipelineConfig {
   fs: number

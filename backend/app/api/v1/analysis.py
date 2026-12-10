@@ -1,4 +1,4 @@
-"""Server-side signal extraction with the Python reference engine.
+"""Server-side signal extraction and heart-rate estimation with the Python reference engine.
 
 Stateless: the derived samples are processed in memory and discarded. Only the
 fact that processing took place is audited (no signal data).
@@ -11,11 +11,100 @@ from fastapi import APIRouter, Request
 from app.api.deps import CurrentUser, DbSession
 from app.core.errors import ValidationFailedError
 from app.core.rate_limit import enforce_rate_limit
-from app.schemas.analysis import EngineOut, RppgAlgorithmOut, RppgErrorOut, RppgRequest, RppgResponse, SegmentOut
+from app.schemas.analysis import (
+    EngineOut,
+    HeartRateOut,
+    HeartRateWindowOut,
+    ModulationOut,
+    PrvOut,
+    RespirationOut,
+    RppgAlgorithmOut,
+    RppgErrorOut,
+    RppgRequest,
+    RppgResponse,
+    SegmentOut,
+)
 from app.services.audit import record_audit
 from app.signal import ENGINE_NAME, ENGINE_VERSION, PipelineConfig, SignalValidationError, extract_pulse_signals
+from app.signal.heart_rate import FAILURE_MESSAGES, HeartRateEstimate, analyze_heart_rate
+from app.signal.prv import PRV_FAILURE_MESSAGES, PrvEstimate
+from app.signal.respiration import RESPIRATION_FAILURE_MESSAGES, RespirationEstimate
+from app.signal.variability import analyze_variability
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
+
+
+def heart_rate_out(e: HeartRateEstimate) -> HeartRateOut:
+    return HeartRateOut(
+        status=e.status,
+        failure_reason=e.failure_reason,
+        failure_message=FAILURE_MESSAGES.get(e.failure_reason) if e.failure_reason else None,
+        heart_rate_bpm=e.heart_rate_bpm,
+        confidence=e.confidence,
+        quality_class=e.quality_class,
+        duration_s=e.duration_s,
+        snr_db=e.snr_db,
+        coverage=e.coverage,
+        stability=e.stability,
+        peak_heart_rate_bpm=e.peak_heart_rate_bpm,
+        peak_agreement=e.peak_agreement,
+        beats=e.beats,
+        windows=[
+            HeartRateWindowOut(
+                start_ms=w.start_ms,
+                end_ms=w.end_ms,
+                status=w.status,
+                heart_rate_bpm=w.heart_rate_bpm,
+                snr_db=w.snr_db,
+                motion_fraction=w.motion_fraction,
+            )
+            for w in e.windows
+        ],
+    )
+
+
+def prv_out(p: PrvEstimate) -> PrvOut:
+    return PrvOut(
+        status=p.status,
+        failure_reason=p.failure_reason,
+        failure_message=PRV_FAILURE_MESSAGES.get(p.failure_reason) if p.failure_reason else None,
+        duration_s=p.duration_s,
+        beats=p.beats,
+        intervals_total=p.intervals_total,
+        intervals_accepted=p.intervals_accepted,
+        artifact_fraction=p.artifact_fraction,
+        successive_differences=p.successive_differences,
+        timing_noise_ms=p.timing_noise_ms,
+        rmssd_noise_floor_ms=p.rmssd_noise_floor_ms,
+        mean_ibi_ms=p.mean_ibi_ms,
+        mean_hr_bpm=p.mean_hr_bpm,
+        sdnn_ms=p.sdnn_ms,
+        rmssd_ms=p.rmssd_ms,
+        pnn50_pct=p.pnn50_pct,
+        sdnn_note=p.sdnn_note,
+    )
+
+
+def respiration_out(r: RespirationEstimate) -> RespirationOut:
+    return RespirationOut(
+        status=r.status,
+        failure_reason=r.failure_reason,
+        failure_message=RESPIRATION_FAILURE_MESSAGES.get(r.failure_reason) if r.failure_reason else None,
+        rate_per_min=r.rate_per_min,
+        band_per_min=r.band_per_min,
+        modulations=[
+            ModulationOut(
+                kind=m.kind,
+                valid=m.valid,
+                rate_per_min=m.rate_per_min,
+                concentration=m.concentration,
+                at_band_edge=m.at_band_edge,
+                depth=m.depth,
+                noise_floor=m.noise_floor,
+            )
+            for m in r.modulations
+        ],
+    )
 
 
 @router.post(
@@ -24,8 +113,9 @@ router = APIRouter(prefix="/analysis", tags=["analysis"])
     summary="Extract rPPG signals from derived colour samples (reference engine)",
     description=(
         "Runs the Python reference implementation of GREEN, CHROM, POS and ICA on per-frame mean skin "
-        "colours. Requires explicit consent; accepts derived values only (never video) and stores nothing. "
-        "The result is an experimental waveform in arbitrary units — no physiological value is derived."
+        "colours, then estimates heart rate per algorithm (windowed spectral estimate, blind SNR, explicit "
+        "failure when quality is insufficient). Requires explicit consent; accepts derived values only (never "
+        "video) and stores nothing."
     ),
 )
 def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbSession) -> RppgResponse:
@@ -44,6 +134,8 @@ def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbS
         )
     except SignalValidationError as exc:
         raise ValidationFailedError(exc.message, code=f"signal_{exc.code}") from exc
+    estimates = analyze_heart_rate(result)
+    variability = analyze_variability(result, estimates, source_fps=data.source_fps)
 
     record_audit(
         db,
@@ -70,4 +162,7 @@ def extract_rppg(data: RppgRequest, user: CurrentUser, request: Request, db: DbS
         },
         errors={name: RppgErrorOut(code=e.code, message=e.message) for name, e in result.errors.items()},
         motion_mask=result.motion_mask.tolist(),
+        heart_rate={name: heart_rate_out(e) for name, e in estimates.items()},
+        prv={name: prv_out(v.prv) for name, v in variability.items()},
+        respiration={name: respiration_out(v.respiration) for name, v in variability.items()},
     )
